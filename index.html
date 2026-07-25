@@ -86,6 +86,11 @@
   }
   .card.is-voted .voted-note { display: inline-flex; }
   .card.is-voted .btn-vote { display: none; }
+  .vote-error {
+    display: none;
+    font-size: 0.82rem; color: #fca5a5; font-weight: 600;
+  }
+  .card.has-error .vote-error { display: inline-flex; }
   .footer-note {
     margin-top: 32px;
     font-size: 0.82rem; color: #666;
@@ -140,6 +145,7 @@
       <a class="btn btn-ghost" href="./h1-spatial-glass-console.html" target="_blank" rel="noopener noreferrer">Prohlédnout design →</a>
       <button class="btn btn-vote" type="button">Hlasovat pro A</button>
       <span class="voted-note">✓ Hlasováno</span>
+      <span class="vote-error">Hlas se nepodařilo odeslat, zkus to prosím znovu.</span>
     </div>
   </div>
 
@@ -152,6 +158,7 @@
       <a class="btn btn-ghost" href="./h2-aurora-console.html" target="_blank" rel="noopener noreferrer">Prohlédnout design →</a>
       <button class="btn btn-vote" type="button">Hlasovat pro B</button>
       <span class="voted-note">✓ Hlasováno</span>
+      <span class="vote-error">Hlas se nepodařilo odeslat, zkus to prosím znovu.</span>
     </div>
   </div>
 
@@ -164,13 +171,16 @@
       <a class="btn btn-ghost" href="./h3-console-spatial.html" target="_blank" rel="noopener noreferrer">Prohlédnout design →</a>
       <button class="btn btn-vote" type="button">Hlasovat pro C</button>
       <span class="voted-note">✓ Hlasováno</span>
+      <span class="vote-error">Hlas se nepodařilo odeslat, zkus to prosím znovu.</span>
     </div>
   </div>
 
   <div class="thanks" id="thanks">Díky za hlas! Můžeš si ještě prohlédnout zbylé varianty, další hlas ale z tohoto zařízení už nejde přidat.</div>
 
   <p class="footer-note">
-    Hlasování je anonymní, neukládáme žádné osobní údaje. Jeden hlas na zařízení.
+    Hlasování je anonymní, neptáme se na jméno ani e-mail a nic si o tobě neukládáme.
+    Na počítání hlasů používáme externí službu Abacus a na písmo Google Fonts, kterým
+    se při načtení stránky dostane tvoje IP adresa. Jeden hlas na zařízení.
   </p>
 
   <div class="results" id="results">
@@ -203,24 +213,38 @@
   var votedKey = already();
   if (votedKey) markVoted(votedKey);
 
+  // Jeden probihajici pozadavek na celou stranku: blokuje rychle kliknuti
+  // na vice variant za sebou driv, nez se prvni hlas stihne odeslat.
+  var sending = false;
+
   cards.forEach(function (card) {
     var key = card.getAttribute('data-key');
     var btn = card.querySelector('.btn-vote');
     btn.addEventListener('click', function () {
-      if (already()) return;
+      if (sending || already()) return;
+      sending = true;
       btn.disabled = true;
+      card.classList.remove('has-error');
+
       fetch('https://abacus.jasoncameron.dev/hit/' + NAMESPACE + '/' + key)
-        .catch(function () { /* hlas se i tak zapamatuje lokalne */ })
-        .finally(function () {
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          // Zapamatovat az kdyz hlas opravdu dosel. Jinak by blokovana
+          // sit (adblock, firemni proxy) hlas tise zahodila.
           remember(key);
           markVoted(key);
+        })
+        .catch(function () {
+          sending = false;
+          btn.disabled = false;
+          card.classList.add('has-error');
         });
     });
   });
 
   // Skryte zobrazeni prubeznych vysledku: ?results=1 v URL.
   // Bezpecne DOM API (zadny innerHTML) - hodnoty jsou cisla z externiho API.
-  if (location.search.indexOf('results=1') !== -1) {
+  if (new URLSearchParams(location.search).get('results') === '1') {
     var keys = cards.map(function (c) { return c.getAttribute('data-key'); });
     Promise.all(
       keys.map(function (k) {
