@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>skiwidoo.ai | Hybrid 3: Console + Spatial + Glass</title>
+<meta name="description" content="skiwidoo.ai tě provede světem AI. Krok za krokem, tvým tempem.">
+<script>document.documentElement.classList.add('js');</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pink:#f472b6;
+    --purple:#b06ef5;
+    --teal:#2dd4bf;
+    --bg:#08080c;
+    --glass:rgba(13,14,22,.62);
+    --glass-strong:rgba(13,14,22,.88);
+    --edge:rgba(255,255,255,.16);
+    --edge-soft:rgba(255,255,255,.09);
+    --line:rgba(255,255,255,.08);
+    --line-soft:rgba(255,255,255,.05);
+    --text:#eef1f5;
+    --text-dim:#9aa3b0;
+    --text-faint:#7e8899;
+    --grad:linear-gradient(135deg,#f472b6 0%,#b06ef5 52%,#2dd4bf 100%);
+    /* tmavší stopy brand gradientu pro CTA, ať bílý text splní WCAG AA */
+    --grad-cta:linear-gradient(100deg,#db2777 0%,#9333ea 55%,#0d9488 130%);
+    --ease-out:cubic-bezier(.22,1,.36,1);
+    --ease-spring:cubic-bezier(.34,1.45,.42,1);
+  }
+
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+
+  html{scroll-padding-top:90px}
+  @media (prefers-reduced-motion: no-preference){
+    html{scroll-behavior:smooth}
+  }
+
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Poppins',system-ui,sans-serif;
+    line-height:1.6;
+    overflow-x:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  ::selection{background:rgba(176,110,245,.35);color:#fff}
+
+  .mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+
+  .sr-only{
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+    overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;
+  }
+
+  /* ===== vrstvené pozadí (z D1): base radial + bloby + grid + zrno ===== */
+  .bg{
+    position:fixed;inset:0;z-index:0;
+    pointer-events:none;overflow:hidden;
+  }
+  .bg-base{
+    position:absolute;inset:0;
+    background:radial-gradient(ellipse 120% 90% at 50% -10%,
+      #0b0b12 0%,
+      #08080c 45%,
+      #030304 100%);
+  }
+  .bg-blob{
+    position:absolute;border-radius:50%;
+    filter:blur(140px);
+  }
+  .bg-blob-pink{
+    width:55vmax;height:55vmax;
+    top:-22vmax;left:-16vmax;
+    background:radial-gradient(circle,var(--pink),transparent 65%);
+    opacity:.16;
+  }
+  .bg-blob-teal{
+    width:60vmax;height:60vmax;
+    bottom:-26vmax;right:-18vmax;
+    background:radial-gradient(circle,var(--teal),transparent 65%);
+    opacity:.14;
+  }
+  .bg-grid{
+    position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+    background-size:56px 56px;
+    -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 78%);
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 78%);
+  }
+  /* dlaždicované SVG zrno (malá 160px dlaždice, žádné full-screen filtry za běhu) */
+  .bg-noise{
+    position:absolute;inset:0;
+    opacity:.016;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:160px 160px;
+    background-repeat:repeat;
+  }
+
+  /* dust field canvas: nad statickým pozadím, pod obsahem */
+  .dust-layer{
+    position:fixed;inset:0;
+    width:100%;height:100%;
+    z-index:0;pointer-events:none;
+  }
+
+  /* ===== glass základ (z D3): refraktivní okraj, sheen, tmavý podklad ===== */
+  .glass{
+    background:var(--glass);
+    -webkit-backdrop-filter:blur(20px) saturate(160%);
+    backdrop-filter:blur(20px) saturate(160%);
+    border:1px solid var(--edge-soft);
+    position:relative;
+    /* refraktivní rim: světlá horní hrana, měkčí boky, tmavší spodek + hloubka */
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.18),
+      inset 1px 0 0 rgba(255,255,255,.05),
+      inset -1px 0 0 rgba(255,255,255,.05),
+      inset 0 -1px 0 rgba(2,2,10,.55),
+      0 24px 50px -28px rgba(0,0,0,.55);
+  }
+  .glass::before{ /* vnitřní sheen nahoře */
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.09) 0%,rgba(255,255,255,.02) 22%,rgba(255,255,255,0) 55%);
+  }
+  .glass::after{ /* border gradient přes mask: nahoře světlý, dole ztmavený */
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    border:1px solid transparent;
+    background:linear-gradient(180deg,
+      rgba(255,255,255,.34) 0%,
+      rgba(255,255,255,.11) 26%,
+      rgba(255,255,255,.04) 58%,
+      rgba(0,0,0,.38) 100%) border-box;
+    -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;
+            mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+            mask-composite:exclude;
+  }
+  /* specular highlight: radial světlo sleduje --mouse-x/--mouse-y (nastavuje JS).
+     Aktivní jen s .spec-on na <html> (jemný pointer, bez reduced-motion).
+     Animuje se pouze opacity. */
+  .spec{
+    position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+    opacity:0;transition:opacity .35s ease;
+    background:radial-gradient(240px circle at var(--mouse-x,50%) var(--mouse-y,50%),
+      rgba(255,255,255,.1),rgba(255,255,255,.04) 38%,rgba(255,255,255,0) 68%);
+  }
+  .spec-on .glass:hover .spec{opacity:1}
+
+  /* ===== fixní odkaz na přehled ===== */
+  .back-link{
+    position:fixed;top:14px;left:14px;z-index:120;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;letter-spacing:.02em;
+    color:var(--text-dim);text-decoration:none;
+    background:rgba(13,14,22,.82);
+    border:1px solid var(--edge-soft);
+    border-radius:99px;
+    padding:6px 13px;
+    -webkit-backdrop-filter:blur(14px);
+    backdrop-filter:blur(14px);
+    transition:transform .25s var(--ease-out),color .25s ease;
+  }
+  .back-link:hover{color:var(--text);transform:translateY(-1px)}
+  @media (max-width:1380px){
+    .back-link{top:auto;bottom:14px}
+  }
+
+  /* ===== nav ===== */
+  .nav{
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    background:rgba(10,11,16,.7);
+    border-bottom:1px solid var(--edge-soft);
+    -webkit-backdrop-filter:blur(20px) saturate(150%);
+    backdrop-filter:blur(20px) saturate(150%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .nav-inner{
+    max-width:1180px;margin:0 auto;
+    padding:0 24px;height:66px;
+    display:flex;align-items:center;gap:32px;
+  }
+  .brand{
+    display:flex;align-items:center;gap:10px;
+    text-decoration:none;color:var(--text);
+    font-weight:700;font-size:17px;letter-spacing:-.01em;
+  }
+  .brand img{height:30px;width:auto;display:block}
+  .nav-links{
+    display:flex;gap:26px;margin:0 auto;list-style:none;
+  }
+  .nav-links a{
+    color:var(--text-dim);text-decoration:none;
+    font-size:14px;font-weight:500;
+  }
+  .nav-links a:hover{color:var(--text)}
+  .nav-auth{display:flex;gap:10px;margin-left:auto;align-items:center}
+  .nav-links + .nav-auth{margin-left:0}
+
+  /* ===== tlačítka (z D3): gradient + shimmer glint + jemný glow ===== */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    font-family:'Poppins',sans-serif;font-weight:600;font-size:14px;
+    text-decoration:none;border-radius:99px;cursor:pointer;
+    padding:10px 20px;border:1px solid transparent;
+    position:relative;overflow:hidden;isolation:isolate;
+    transition:transform .25s var(--ease-spring);
+    white-space:nowrap;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .btn:active{transform:scale(.97)}
+
+  .btn-ghost{
+    color:var(--text-dim);
+    border-color:var(--edge-soft);
+    background:rgba(13,14,22,.55);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+  }
+  .btn-ghost:hover{color:var(--text);transform:translateY(-1px)}
+  .btn-ghost::before{
+    content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+    background:rgba(255,255,255,.08);opacity:0;transition:opacity .2s ease;
+  }
+  .btn-ghost:hover::before{opacity:1}
+
+  .btn-grad{
+    color:#fff;
+    background:var(--grad-cta);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.22),
+      0 8px 26px -8px rgba(147,51,234,.7);
+  }
+  .btn-grad::before{ /* glow vrstva, animujeme jen opacity */
+    content:"";position:absolute;inset:-2px;z-index:-1;border-radius:inherit;
+    background:linear-gradient(100deg,var(--pink),var(--purple),var(--teal));
+    filter:blur(14px);opacity:0;transition:opacity .3s ease;
+  }
+  .btn-grad:hover{transform:translateY(-2px)}
+  .btn-grad:hover::before{opacity:.7}
+  /* shimmer / glint: projíždějící světlo, čistě transform */
+  .shimmer::after{
+    content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:55%;
+    background:linear-gradient(105deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.3) 50%,rgba(255,255,255,0) 100%);
+    transform:translateX(-160%) skewX(-18deg);
+    animation:glint 3.4s var(--ease-out) infinite;
+    animation-delay:1.2s;
+    pointer-events:none;
+  }
+  @keyframes glint{
+    0%   {transform:translateX(-160%) skewX(-18deg)}
+    38%  {transform:translateX(320%) skewX(-18deg)}
+    100% {transform:translateX(320%) skewX(-18deg)}
+  }
+
+  .btn-cmd{
+    font-family:'JetBrains Mono',monospace;
+    font-weight:500;font-size:13px;
+    color:var(--text-dim);
+    background:rgba(13,14,22,.55);
+    border-color:var(--edge-soft);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+  }
+  .btn-cmd:hover{color:var(--text);transform:translateY(-1px)}
+  .btn-cmd kbd{
+    font-family:inherit;font-size:11px;
+    background:rgba(255,255,255,.06);
+    border:1px solid var(--line);
+    border-bottom-width:2px;
+    border-radius:5px;padding:2px 6px;
+    color:var(--text-faint);
+  }
+  .btn-cmd:hover kbd{color:var(--text-dim)}
+
+  a:focus-visible,button:focus-visible{
+    outline:2px solid var(--teal);outline-offset:3px;
+  }
+  .btn-grad:focus-visible{
+    outline:2px solid rgba(245,243,247,.9);outline-offset:3px;
+  }
+
+  @media (max-width:920px){
+    .nav-links{display:none}
+    .nav-auth{margin-left:auto}
+  }
+  @media (max-width:480px){
+    .nav-auth .btn-ghost{display:none}
+  }
+
+  /* ===== hero ===== */
+  main{position:relative;z-index:1}
+
+  .hero{
+    position:relative;
+    max-width:1180px;margin:0 auto;
+    padding:150px 24px 80px;
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+    gap:56px;align-items:center;
+  }
+  .hero-copy{position:relative;z-index:1}
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;color:var(--teal);
+    letter-spacing:.04em;
+    display:inline-flex;align-items:center;gap:8px;
+    margin-bottom:22px;
+    border:1px solid rgba(45,212,191,.25);
+    background:rgba(45,212,191,.06);
+    border-radius:99px;padding:6px 14px;
+  }
+  h1{
+    font-size:clamp(2.1rem,4.6vw,3.35rem);
+    font-weight:700;line-height:1.14;
+    letter-spacing:-.025em;
+    margin-bottom:20px;
+  }
+  .grad-text{
+    background:var(--grad);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .hero-sub{
+    font-size:clamp(1.02rem,1.6vw,1.18rem);
+    color:var(--text-dim);
+    max-width:44ch;
+    margin-bottom:34px;
+  }
+  .hero-cta{
+    display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+  }
+  .hero-cta .btn-grad{padding:14px 26px;font-size:15px}
+  .hero-cta .btn-cmd{padding:13px 18px}
+  .hero-note{
+    margin-top:18px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;color:var(--text-faint);
+  }
+
+  /* orchestrovaný nástup hero: čisté CSS, běží i bez JS,
+     obsah nikdy nezůstane skrytý (animation forwards) */
+  .rise{
+    opacity:0;transform:translateY(22px);
+    animation:riseIn .9s var(--ease-out) forwards;
+    animation-delay:var(--d,0s);
+  }
+  @keyframes riseIn{
+    to{opacity:1;transform:translateY(0)}
+  }
+
+  /* ===== terminál: chat okno panelu expertů (D4 struktura, D3 sklo) ===== */
+  .term-wrap{position:relative;z-index:1;min-width:0}
+  .term-wrap::before{
+    content:"";position:absolute;inset:-8%;z-index:-1;
+    background:
+      radial-gradient(ellipse 60% 55% at 30% 20%,rgba(244,114,182,.13),transparent 70%),
+      radial-gradient(ellipse 60% 55% at 75% 80%,rgba(45,212,191,.11),transparent 70%),
+      radial-gradient(ellipse 70% 60% at 55% 50%,rgba(176,110,245,.12),transparent 72%);
+    pointer-events:none;
+  }
+  .term{
+    overflow:hidden;
+    border-radius:18px;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.18),
+      inset 1px 0 0 rgba(255,255,255,.05),
+      inset -1px 0 0 rgba(255,255,255,.05),
+      inset 0 -1px 0 rgba(2,2,10,.55),
+      0 30px 80px rgba(0,0,0,.55),0 4px 20px rgba(0,0,0,.4);
+  }
+  .term-hairline{
+    position:absolute;top:0;left:0;right:0;height:1px;z-index:2;
+    background:linear-gradient(90deg,transparent,rgba(244,114,182,.5),rgba(176,110,245,.5),rgba(45,212,191,.5),transparent);
+    pointer-events:none;
+  }
+  .term-bar{
+    display:flex;align-items:center;gap:8px;
+    padding:12px 16px;
+    border-bottom:1px solid var(--line-soft);
+    background:rgba(255,255,255,.02);
+  }
+  .tdot{width:12px;height:12px;border-radius:50%;flex:none}
+  .tdot-r{background:#ff5f57}
+  .tdot-y{background:#febc2e}
+  .tdot-g{background:#28c840}
+  .term-title{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;color:var(--text-faint);
+    margin:0 auto;padding-right:44px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .term-tabs{
+    display:flex;align-items:flex-end;gap:4px;
+    padding:8px 14px 0;
+    border-bottom:1px solid var(--line-soft);
+    background:rgba(255,255,255,.015);
+    font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;
+  }
+  .term-tab{
+    position:relative;
+    padding:7px 15px;
+    border:1px solid var(--line-soft);
+    border-bottom:0;
+    border-radius:8px 8px 0 0;
+    color:var(--text-faint);
+    background:transparent;
+    margin-bottom:-1px;
+    font:inherit;
+    cursor:pointer;
+    -webkit-appearance:none;appearance:none;
+  }
+  .term-tab:hover{color:var(--text-dim)}
+  .term-tab.active{
+    color:var(--text);
+    background:rgba(255,255,255,.05);
+    border-color:var(--line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .term-tab.active::before{
+    content:"";position:absolute;top:0;left:10px;right:10px;height:2px;
+    border-radius:0 0 2px 2px;
+    background:var(--grad);
+    opacity:.8;
+  }
+
+  /* ===== trust label + chips scénářů ===== */
+  .demo-note{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;letter-spacing:.04em;
+    color:var(--text-faint);
+    margin-bottom:8px;
+  }
+  .chips{
+    display:flex;flex-wrap:wrap;gap:8px;
+    margin-bottom:14px;
+  }
+  .chip{
+    font-family:'Poppins',sans-serif;
+    font-size:12.5px;font-weight:500;line-height:1.4;
+    color:var(--text-dim);
+    background:rgba(13,14,22,.6);
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+    border:1px solid var(--edge-soft);
+    border-radius:99px;
+    padding:7px 14px;
+    cursor:pointer;
+    -webkit-appearance:none;appearance:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+    transition:transform .25s var(--ease-out),color .25s ease;
+  }
+  .chip:hover{transform:translateY(-1px);color:var(--text)}
+  .chip.active{
+    color:var(--text);
+    border-color:transparent;
+    background:
+      linear-gradient(rgba(16,17,26,.92),rgba(16,17,26,.92)) padding-box,
+      var(--grad) border-box;
+  }
+  .chip:focus-visible,.term-tab:focus-visible{
+    outline:2px solid var(--purple);outline-offset:2px;
+  }
+
+  /* ===== chat s bublinami ===== */
+  .chat{
+    position:relative;
+    height:368px;
+    overflow-y:auto;
+    padding:18px 16px 10px;
+    display:flex;flex-direction:column;gap:14px;
+    font-family:'Poppins',sans-serif;
+    font-size:13.5px;line-height:1.55;
+    transition:opacity .45s ease;
+  }
+  .chat.fading{opacity:0}
+  .chat::-webkit-scrollbar{width:8px}
+  .chat::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:4px}
+  @media (max-width:640px){
+    .chat{height:424px;font-size:13px;padding:14px 12px 8px}
+  }
+
+  .msg{display:flex;gap:10px;align-items:flex-start}
+  .msg-user{flex-direction:row-reverse}
+  .msg-av{
+    width:34px;height:34px;border-radius:50%;
+    padding:2px;background:var(--grad);
+    flex:none;margin-top:16px;
+  }
+  .msg-typing .msg-av{margin-top:0}
+  .msg-av-user{background:rgba(255,255,255,.16)}
+  .msg-av > span{
+    display:flex;align-items:center;justify-content:center;
+    width:100%;height:100%;border-radius:50%;
+    background:#101219;
+    font-size:13.5px;font-weight:700;
+  }
+  .msg-av-user > span{color:var(--text-dim)}
+  .av-pink{color:var(--pink)}
+  .av-purple{color:var(--purple)}
+  .av-teal{color:var(--teal)}
+
+  .msg-body{
+    display:flex;flex-direction:column;gap:6px;
+    align-items:flex-start;
+    max-width:80%;min-width:0;
+  }
+  .msg-user .msg-body{align-items:flex-end}
+  .msg-name{
+    font-size:11px;font-weight:500;
+    color:var(--text-faint);
+    padding:0 4px;
+  }
+  .msg-time{
+    font-size:10px;color:var(--text-faint);
+    margin-left:6px;letter-spacing:.03em;
+  }
+  .bubble{
+    background:rgba(255,255,255,.05);
+    border:1px solid var(--line-soft);
+    border-radius:4px 14px 14px 14px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+    padding:9px 13px;
+    color:var(--text);
+    word-break:break-word;
+  }
+  .msg-user .bubble{
+    background:rgba(176,110,245,.13);
+    border-color:rgba(176,110,245,.28);
+    border-radius:14px 4px 14px 14px;
+  }
+  .bubble .line{display:block}
+  .bubble .num{color:var(--purple);font-weight:600}
+  .bubble .hl{color:var(--teal);font-weight:600}
+  .bubble-typing{
+    display:inline-flex;align-items:center;
+    color:var(--text-dim);font-size:12.5px;
+  }
+  .bubble-typing .dots{margin-left:2px}
+
+  .dots i{
+    font-style:normal;
+    animation:dotblink 1.2s ease-in-out infinite;
+    opacity:0;
+  }
+  .dots i:nth-child(2){animation-delay:.2s}
+  .dots i:nth-child(3){animation-delay:.4s}
+  @keyframes dotblink{
+    0%,60%,100%{opacity:0}
+    30%{opacity:1}
+  }
+
+  .scanline{
+    position:absolute;left:0;right:0;top:-90px;height:90px;
+    background:linear-gradient(180deg,transparent,rgba(45,212,191,.055) 50%,rgba(176,110,245,.045) 70%,transparent);
+    animation:scan 7.5s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes scan{
+    from{transform:translateY(0)}
+    to{transform:translateY(660px)}
+  }
+
+  .term-input{
+    display:flex;align-items:center;gap:10px;
+    padding:10px 14px;
+    border-top:1px solid var(--line-soft);
+    background:rgba(255,255,255,.015);
+  }
+  .term-input input{
+    flex:1;min-width:0;
+    background:rgba(255,255,255,.04);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:9px 14px;
+    font-family:'Poppins',sans-serif;
+    font-size:13px;color:var(--text);
+  }
+  .term-input input::placeholder{color:var(--text-faint);opacity:1}
+  .send-hint{
+    width:36px;height:36px;flex:none;
+    border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--grad);
+    color:#0b0d10;font-size:14px;
+    opacity:.6;
+  }
+
+  .term-status{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 16px;
+    border-top:1px solid var(--line-soft);
+    background:rgba(255,255,255,.02);
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;letter-spacing:.03em;
+  }
+  .status-left{color:var(--teal);display:inline-flex;align-items:center;gap:8px}
+  .status-right{color:var(--text-faint)}
+  .pulse{
+    display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;
+    background:var(--teal);
+    animation:pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:.35;transform:scale(.8)}
+  }
+  @media (max-width:640px){
+    .status-right{display:none}
+  }
+
+  @media (max-width:960px){
+    .hero{grid-template-columns:1fr;padding-top:130px;gap:44px}
+    .hero-copy{text-align:center}
+    .hero-sub{margin-left:auto;margin-right:auto}
+    .hero-cta{justify-content:center}
+  }
+
+  /* ===== scroll reveal: view() timeline (z D1) + IO fallback ===== */
+  .js .reveal{
+    opacity:0;transform:translateY(24px);
+    transition:opacity .8s ease var(--d,0s),transform .8s var(--ease-out) var(--d,0s);
+  }
+  .js .reveal.in{opacity:1;transform:none}
+
+  @supports (animation-timeline: view()){
+    .js .reveal{
+      opacity:1;transform:none;transition:none;
+      animation-name:viewReveal;
+      animation-duration:auto;
+      animation-timing-function:linear;
+      animation-fill-mode:both;
+      animation-timeline:view();
+      animation-range:entry 10% entry 55%;
+    }
+    @keyframes viewReveal{
+      from{opacity:0;transform:translateY(24px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+  }
+
+  /* ===== stats ===== */
+  .stats{
+    max-width:1180px;margin:0 auto;
+    padding:30px 24px 90px;
+    position:relative;z-index:1;
+  }
+  .stats-box{
+    border-radius:16px;
+    padding:22px 26px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .stats-cmd{
+    font-size:12.5px;color:var(--text-faint);margin-bottom:10px;
+  }
+  .stats-cmd .dollar{color:var(--pink)}
+  .stats-line{
+    font-size:clamp(.82rem,1.4vw,.95rem);
+    color:var(--text-dim);line-height:2;
+  }
+  .stats-line .num{
+    background:var(--grad);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    font-weight:700;
+  }
+  .stats-line .sep{color:var(--text-faint);margin:0 .55em}
+
+  /* ===== tři cesty ===== */
+  .paths{
+    max-width:1180px;margin:0 auto;
+    padding:20px 24px 110px;
+    position:relative;z-index:1;
+  }
+  .section-head{max-width:640px;margin-bottom:44px}
+  .section-tag{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;color:var(--text-faint);
+    letter-spacing:.05em;display:block;margin-bottom:12px;
+  }
+  .section-tag .dollar{color:var(--pink)}
+  h2{
+    font-size:clamp(1.6rem,3.2vw,2.3rem);
+    font-weight:700;letter-spacing:-.02em;line-height:1.2;
+  }
+  .cards{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;
+  }
+  @media (max-width:920px){
+    .cards{grid-template-columns:1fr;max-width:520px}
+  }
+  .card{
+    border-radius:18px;
+    padding:28px 26px 24px;
+    display:flex;flex-direction:column;gap:12px;
+    transition:transform .3s var(--ease-out);
+  }
+  .card:hover{transform:translateY(-5px)}
+  .card > *{position:relative;z-index:1}
+  .card-line{
+    position:absolute;top:0;left:14px;right:14px;height:2px;z-index:1;
+    border-radius:0 0 2px 2px;
+    background:var(--card-accent,var(--grad));
+    opacity:.85;
+    pointer-events:none;
+  }
+  .card-glow{ /* barevná aura karty, animujeme jen opacity */
+    position:absolute;inset:-1px;border-radius:inherit;z-index:0;
+    opacity:0;transition:opacity .4s ease;
+    filter:blur(20px);pointer-events:none;
+    background:radial-gradient(60% 60% at 50% 15%,var(--card-glow,rgba(176,110,245,.4)),transparent 75%);
+  }
+  .card:hover .card-glow{opacity:.55}
+  .card-1{--card-accent:linear-gradient(90deg,#f472b6,#b06ef5);--card-glow:rgba(244,114,182,.4)}
+  .card-2{--card-accent:linear-gradient(90deg,#b06ef5,#2dd4bf);--card-glow:rgba(176,110,245,.45)}
+  .card-3{--card-accent:linear-gradient(90deg,#2dd4bf,#f472b6);--card-glow:rgba(45,212,191,.4)}
+  .card-tag{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;letter-spacing:.04em;
+  }
+  .card-1 .card-tag{color:var(--pink)}
+  .card-2 .card-tag{color:var(--purple)}
+  .card-3 .card-tag{color:var(--teal)}
+  .card h3{
+    font-size:1.25rem;font-weight:600;letter-spacing:-.01em;
+  }
+  .card p{
+    color:var(--text-dim);font-size:.94rem;flex:1;
+  }
+  .card-meta{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;color:var(--text-faint);
+    border-top:1px solid var(--line-soft);
+    padding-top:14px;margin-top:6px;
+  }
+
+  /* ===== závěr ===== */
+  .final{
+    position:relative;
+    max-width:1180px;margin:0 auto 90px;
+    padding:0 24px;
+  }
+  .final-box{
+    overflow:hidden;
+    border-radius:24px;
+    text-align:center;
+    padding:76px 28px;
+  }
+  .final-halo{
+    position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;
+    background:
+      radial-gradient(45% 70% at 18% 100%,rgba(244,114,182,.2),transparent 70%),
+      radial-gradient(45% 70% at 82% 100%,rgba(45,212,191,.16),transparent 70%),
+      radial-gradient(60% 80% at 50% 0%,rgba(176,110,245,.18),transparent 70%);
+  }
+  .final-box > *{position:relative;z-index:1}
+  .final-box > .final-halo,.final-box > .spec{z-index:0}
+  .final-cmd{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;color:var(--text-faint);
+    margin-bottom:16px;
+  }
+  .final-cmd .dollar{color:var(--teal)}
+  .final-box h2{margin-bottom:14px}
+  .final-sub{
+    color:var(--text-dim);max-width:46ch;margin:0 auto 32px;
+  }
+  .final-box .btn-grad{padding:15px 32px;font-size:15.5px}
+
+  /* ===== footer ===== */
+  .footer{
+    border-top:1px solid var(--edge-soft);
+    position:relative;z-index:1;
+    background:rgba(10,11,16,.6);
+    -webkit-backdrop-filter:blur(16px);
+    backdrop-filter:blur(16px);
+  }
+  .footer-inner{
+    max-width:1180px;margin:0 auto;
+    padding:44px 24px 30px;
+    display:flex;flex-wrap:wrap;gap:28px;
+    align-items:flex-start;justify-content:space-between;
+  }
+  .footer-brand{display:flex;flex-direction:column;gap:10px}
+  .footer-brand .brand{font-size:15px}
+  .footer-brand .brand img{height:26px}
+  .footer-claim{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;color:var(--text-faint);max-width:34ch;
+  }
+  .footer-nav{display:flex;gap:22px;flex-wrap:wrap;list-style:none}
+  .footer-nav a{
+    color:var(--text-dim);text-decoration:none;font-size:13.5px;
+  }
+  .footer-nav a:hover{color:var(--text)}
+  .footer-bottom{
+    max-width:1180px;margin:0 auto;
+    padding:0 24px 26px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;color:var(--text-faint);
+    display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;
+  }
+
+  /* ===== command palette ===== */
+  .cp-overlay{
+    position:fixed;inset:0;z-index:200;
+    background:rgba(5,6,8,.7);
+    -webkit-backdrop-filter:blur(6px);
+    backdrop-filter:blur(6px);
+    display:flex;align-items:flex-start;justify-content:center;
+    padding:14vh 20px 20px;
+  }
+  .cp-overlay[hidden]{display:none}
+  .cp{
+    position:relative;
+    width:100%;max-width:520px;
+    background:rgba(15,16,25,.8);
+    -webkit-backdrop-filter:blur(20px) saturate(140%);
+    backdrop-filter:blur(20px) saturate(140%);
+    border:1px solid var(--edge-soft);
+    border-radius:16px;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.16),
+      inset 0 -1px 0 rgba(2,2,10,.5),
+      0 30px 90px rgba(0,0,0,.6);
+    overflow:hidden;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .cp::before{
+    content:"";position:absolute;top:0;left:0;right:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(244,114,182,.5),rgba(176,110,245,.5),rgba(45,212,191,.5),transparent);
+    pointer-events:none;
+  }
+  .cp-head{
+    display:flex;align-items:center;gap:10px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .cp-chevron{color:var(--pink);font-weight:700}
+  .cp-head input{
+    flex:1;background:none;border:0;outline:0;
+    color:var(--text);font-family:inherit;font-size:14px;
+  }
+  .cp-head input::placeholder{color:var(--text-faint)}
+  .cp-list{list-style:none;padding:8px;max-height:300px;overflow-y:auto}
+  .cp-list li[hidden]{display:none}
+  .cp-list a{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 12px;border-radius:8px;
+    color:var(--text-dim);text-decoration:none;font-size:13.5px;
+  }
+  .cp-list li.active a{background:rgba(176,110,245,.14);color:var(--text)}
+  .cp-list a kbd{
+    font-family:inherit;font-size:10.5px;color:var(--text-faint);
+    border:1px solid var(--line);border-radius:4px;padding:1px 6px;
+  }
+  .cp-list .cp-star a{color:var(--teal)}
+  .cp-list .cp-star.active a{background:rgba(45,212,191,.12);color:var(--teal)}
+  .cp-foot{
+    padding:10px 16px;
+    border-top:1px solid var(--line-soft);
+    font-size:10.5px;color:var(--text-faint);
+  }
+  body.cp-open{overflow:hidden}
+
+  /* ===== a11y: reduced transparency ===== */
+  @media (prefers-reduced-transparency: reduce){
+    .glass,.nav,.footer,.back-link,.btn-ghost,.btn-cmd,.chip,.cp{
+      -webkit-backdrop-filter:none;
+      backdrop-filter:none;
+    }
+    .glass,.cp{background:var(--glass-strong)}
+    .nav{background:rgba(10,11,16,.98)}
+    .footer{background:rgba(10,11,16,.97)}
+    .back-link,.btn-ghost,.btn-cmd,.chip{background:rgba(13,14,22,.96)}
+    .bg-noise{display:none}
+  }
+
+  /* ===== a11y: bez backdrop-filter zajisti pevný podklad ===== */
+  @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+    .glass,.cp{background:var(--glass-strong)}
+    .nav{background:rgba(10,11,16,.94)}
+    .footer{background:rgba(10,11,16,.92)}
+    .back-link{background:rgba(13,14,22,.92)}
+    .btn-ghost,.btn-cmd,.chip{background:rgba(13,14,22,.88)}
+  }
+
+  /* ===== reduced motion ===== */
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{
+      animation:none !important;
+      transition:none !important;
+    }
+    .rise,.js .reveal{opacity:1;transform:none}
+    .dots i{opacity:1}
+    .dust-layer{display:none}
+    .scanline{display:none}
+    .shimmer::after{display:none}
+    .spec{display:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- vrstvené pozadí: base radial, 2 barevné bloby (blur 140px), grid, zrno -->
+<div class="bg" aria-hidden="true">
+  <div class="bg-base"></div>
+  <div class="bg-blob bg-blob-pink"></div>
+  <div class="bg-blob bg-blob-teal"></div>
+  <div class="bg-grid"></div>
+  <div class="bg-noise"></div>
+</div>
+<canvas class="dust-layer" id="dust" aria-hidden="true"></canvas>
+
+<a class="back-link" href="./index.html">&larr; Přehled návrhů</a>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top">
+      <img src="./assets/skiwidoo-logo.png" alt="Logo skiwidoo.ai">
+      skiwidoo.ai
+    </a>
+    <ul class="nav-links">
+      <li><a href="#cesty">Služby</a></li>
+      <li><a href="#kurzy">Kurzy</a></li>
+      <li><a href="#agenti">Experti</a></li>
+      <li><a href="#aplikace">SaaS</a></li>
+      <li><a href="#kontakt">Kontakt</a></li>
+    </ul>
+    <div class="nav-auth">
+      <a class="btn btn-ghost" href="#start">Přihlásit</a>
+      <a class="btn btn-grad shimmer" href="#start">Registrovat</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ===== HERO ===== -->
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow rise" style="--d:.05s">~/skiwidoo &raquo; AI konzole pro tvůj byznys</span>
+      <h1 class="rise" style="--d:.15s">Jde ti hlava kolem z&nbsp;toho, <span class="grad-text">jak začít s&nbsp;AI?</span></h1>
+      <p class="hero-sub rise" style="--d:.25s">skiwidoo.ai tě provede. Krok za krokem, tvým tempem.</p>
+      <div class="hero-cta rise" style="--d:.35s">
+        <a class="btn btn-grad shimmer" href="#start">Najdi si AI use-case zdarma na Panelu expertů</a>
+        <a class="btn btn-ghost" href="#scenare" id="scenBtn">Vyzkoušet scénáře</a>
+        <a class="btn btn-cmd" href="#cesty" id="cmdBtn">Otevřít konzoli <kbd>&#8984;K</kbd></a>
+      </div>
+      <p class="hero-note mono rise" style="--d:.45s">zdarma &middot; bez karty &middot; první use-case do 5 minut</p>
+    </div>
+
+    <div class="term-wrap rise" style="--d:.3s">
+      <p class="demo-note">Ukázka reálné konverzace panelu expertů</p>
+      <div class="chips" id="scenare" role="group" aria-label="Vyber scénář ukázky">
+        <button type="button" class="chip" data-scn="zakaznici" aria-pressed="false">Nestíhám odpovídat zákazníkům</button>
+        <button type="button" class="chip" data-scn="faktury" aria-pressed="false">Faktury mi žerou večery</button>
+        <button type="button" class="chip active" data-scn="dochazka" aria-pressed="true">Ztrácím čas s docházkou</button>
+      </div>
+      <div class="term glass" role="region" aria-label="Ukázka konverzace panelu expertů">
+        <span class="term-hairline" aria-hidden="true"></span>
+        <p class="sr-only">Ukázková konverzace panelu expertů. Na výběr jsou tři scénáře: docházka, zákazníci a faktury. Uživatel vždy popíše svůj problém, expert navrhne 2 až 3 konkrétní use-casy a odhadne úsporu času. Například u docházky je odhadovaná úspora ~8 hodin měsíčně s implementací za 1 týden.</p>
+        <div class="term-bar" aria-hidden="true">
+          <span class="tdot tdot-r"></span><span class="tdot tdot-y"></span><span class="tdot tdot-g"></span>
+          <span class="term-title">Panel expertů &middot; skiwidoo.ai</span>
+        </div>
+        <div class="term-tabs" role="group" aria-label="Záložky scénářů">
+          <button type="button" class="term-tab active" data-scn="dochazka" aria-pressed="true">Docházka</button>
+          <button type="button" class="term-tab" data-scn="zakaznici" aria-pressed="false">Zákazníci</button>
+          <button type="button" class="term-tab" data-scn="faktury" aria-pressed="false">Faktury</button>
+        </div>
+        <div class="chat" id="chatBody">
+          <div class="msg msg-user">
+            <span class="msg-av msg-av-user" aria-hidden="true"><span>T</span></span>
+            <div class="msg-body">
+              <span class="msg-name">Ty<span class="msg-time mono">09:41</span></span>
+              <div class="bubble">Ztrácím 2 hodiny denně na ruční přepisování docházek do excelu...</div>
+            </div>
+          </div>
+          <div class="msg msg-ai">
+            <span class="msg-av" aria-hidden="true"><span class="av-teal">P</span></span>
+            <div class="msg-body">
+              <span class="msg-name">Provozní expert<span class="msg-time mono">09:42</span></span>
+              <div class="bubble"><span class="line">Identifikoval jsem 3 konkrétní use-casy:</span></div>
+              <div class="bubble">
+                <span class="line"><span class="num">1.</span> Auto-import z docházkového systému</span>
+                <span class="line"><span class="num">2.</span> AI agent pro kontrolu chyb a schválení</span>
+                <span class="line"><span class="num">3.</span> Přímý export do mzdového SW</span>
+              </div>
+              <div class="bubble"><span class="line">Odhadovaná úspora: <span class="hl">~8 h/měsíc</span>. Implementace: <span class="hl">1 týden</span>.</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="scanline" aria-hidden="true"></div>
+        <div class="term-input">
+          <input type="text" placeholder="Napište, co vás trápí&hellip;" disabled aria-label="Pole pro zprávu, v ukázce neaktivní">
+          <span class="send-hint" aria-hidden="true">&#10148;</span>
+        </div>
+        <div class="term-status">
+          <span class="status-left"><span class="pulse" aria-hidden="true"></span>6 expertů online</span>
+          <span class="status-right">režim: ukázka</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== STATISTIKY ===== -->
+  <section class="stats" id="stats">
+    <div class="stats-box glass reveal">
+      <span class="spec" aria-hidden="true"></span>
+      <p class="stats-cmd"><span class="dollar">$</span> skiwidoo --stats</p>
+      <p class="stats-line">
+        <span class="num">3+</span> let práce s AI<span class="sep">&middot;</span><span class="num">5+</span> let partner v byznysu<span class="sep">&middot;</span><span class="num">10+</span> let ve vedení týmů<span class="sep">&middot;</span><span class="num">15+</span> let v návrhu produktů<span class="sep">&middot;</span><span class="num">100+</span> proškolených lidí
+      </p>
+    </div>
+  </section>
+
+  <!-- ===== TŘI CESTY ===== -->
+  <section class="paths" id="cesty">
+    <div class="section-head reveal">
+      <span class="section-tag"><span class="dollar">$</span> skiwidoo sluzby --list</span>
+      <h2>Co dnes nabízíme</h2>
+    </div>
+    <div class="cards">
+      <article class="card card-1 glass reveal" id="kurzy" style="--d:.05s">
+        <span class="card-line" aria-hidden="true"></span>
+        <span class="card-glow" aria-hidden="true"></span>
+        <span class="spec" aria-hidden="true"></span>
+        <span class="card-tag">&gt; ai-poradni-panel_</span>
+        <h3>AI poradní panel</h3>
+        <p>Popiš svůj problém a panel AI poradců ho rozebere z různých úhlů. Živé demo zdarma, bez registrace.</p>
+        <p class="card-meta">Živé demo &middot; Use-casy &middot; Bez registrace</p>
+        <a class="btn btn-cmd" href="https://demo.skiwidoo.ai" target="_blank" rel="noopener noreferrer">Vyzkoušet živé demo &rarr;</a>
+      </article>
+      <article class="card card-2 glass reveal" id="agenti" style="--d:.15s">
+        <span class="card-line" aria-hidden="true"></span>
+        <span class="card-glow" aria-hidden="true"></span>
+        <span class="spec" aria-hidden="true"></span>
+        <span class="card-tag">&gt; r2n_</span>
+        <h3>r2n</h3>
+        <p>Platforma, která sbírá a třídí znalosti z internetu, aby z nich AI poradci mohli čerpat.</p>
+        <p class="card-meta">Sběr dat &middot; Znalostní báze</p>
+        <span class="btn btn-cmd">V přípravě</span>
+      </article>
+      <article class="card card-3 glass reveal" id="aplikace" style="--d:.25s">
+        <span class="card-line" aria-hidden="true"></span>
+        <span class="card-glow" aria-hidden="true"></span>
+        <span class="spec" aria-hidden="true"></span>
+        <span class="card-tag">&gt; gpt-img_</span>
+        <h3>GPT-img</h3>
+        <p>Generování obrázků na míru přímo v platformě skiwidoo.ai.</p>
+        <p class="card-meta">Generování obrázků &middot; AI vizuály</p>
+        <span class="btn btn-cmd">V přípravě</span>
+      </article>
+    </div>
+  </section>
+
+  <!-- ===== ZÁVĚR ===== -->
+  <section class="final" id="start">
+    <div class="final-box glass reveal">
+      <span class="final-halo" aria-hidden="true"></span>
+      <span class="spec" aria-hidden="true"></span>
+      <p class="final-cmd"><span class="dollar">$</span> spustit panel-expertu --zdarma</p>
+      <h2>Připraven začít?</h2>
+      <p class="final-sub">Popiš, co tě v práci zdržuje. Panel expertů ti navrhne první AI use-case zdarma.</p>
+      <a class="btn btn-grad shimmer" href="#top">Spustit panel expertů</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer" id="kontakt">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="#top">
+        <img src="./assets/skiwidoo-logo.png" alt="Logo skiwidoo.ai">
+        skiwidoo.ai
+      </a>
+      <p class="footer-claim">AI průvodce pro české a slovenské firmy. Od prvního use-casu po nasazení.</p>
+    </div>
+    <ul class="footer-nav">
+      <li><a href="#cesty">Služby</a></li>
+      <li><a href="#kurzy">Kurzy</a></li>
+      <li><a href="#agenti">Experti</a></li>
+      <li><a href="#aplikace">SaaS</a></li>
+      <li><a href="#start">Kontakt</a></li>
+    </ul>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 skiwidoo.ai</span>
+    <span>návrh H3 &middot; console + spatial + glass</span>
+  </div>
+</footer>
+
+<!-- ===== COMMAND PALETTE ===== -->
+<div class="cp-overlay" id="cpOverlay" hidden>
+  <div class="cp" role="dialog" aria-modal="true" aria-label="Rychlá navigace">
+    <div class="cp-head">
+      <span class="cp-chevron" aria-hidden="true">&gt;</span>
+      <input id="cpInput" type="text" placeholder="Kam chceš jít?" autocomplete="off" aria-label="Hledat v navigaci">
+    </div>
+    <ul class="cp-list" id="cpList">
+      <li class="cp-star"><a href="#start">Spustit panel expertů <kbd>zdarma</kbd></a></li>
+      <li><a href="#kurzy">Projít kurzy <kbd>#kurzy</kbd></a></li>
+      <li><a href="#aplikace">Prohlédnout aplikace <kbd>#aplikace</kbd></a></li>
+      <li><a href="#kontakt">Kontakt <kbd>#kontakt</kbd></a></li>
+    </ul>
+    <div class="cp-foot">&#8593;&#8595; pohyb &middot; Enter otevřít &middot; Esc zavřít</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  /* Pozn.: veškerý obsah se staví přes createElement + textContent (žádné innerHTML). */
+
+  var reducedMotion = false;
+  try{
+    reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }catch(e){ reducedMotion = false; }
+
+  var finePointer = false;
+  try{
+    finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  }catch(e){ finePointer = false; }
+
+  /* ---------- scroll reveal: view() timeline v CSS, tady IO fallback ---------- */
+  try{
+    var hasViewTL = false;
+    try{
+      hasViewTL = window.CSS && CSS.supports && CSS.supports('animation-timeline: view()');
+    }catch(ev){ hasViewTL = false; }
+
+    var revealEls = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
+    if(hasViewTL){
+      /* reveal řídí čistě CSS scroll-driven animace, JS nic nedělá */
+    }else if(!('IntersectionObserver' in window) || reducedMotion){
+      revealEls.forEach(function(el){ el.classList.add('in'); });
+    }else{
+      var io = new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){
+          if(entry.isIntersecting){
+            entry.target.classList.add('in');
+            io.unobserve(entry.target);
+          }
+        });
+      },{threshold:.12,rootMargin:'0px 0px -8% 0px'});
+      revealEls.forEach(function(el){ io.observe(el); });
+      /* pojistka: obsah nikdy nezůstane trvale skrytý */
+      setTimeout(function(){
+        revealEls.forEach(function(el){ el.classList.add('in'); });
+      }, 3500);
+    }
+  }catch(e){
+    Array.prototype.slice.call(document.querySelectorAll('.reveal')).forEach(function(el){
+      el.classList.add('in');
+    });
+  }
+
+  /* ---------- dust field (z D1): canvas, 80 částic ve 2 hloubkách, bez spojnic ---------- */
+  (function(){
+    var canvas = document.getElementById('dust');
+    if(!canvas){ return; }
+    if(reducedMotion || !canvas.getContext){
+      canvas.style.display = 'none';
+      return;
+    }
+    var ctx = null;
+    try{ ctx = canvas.getContext('2d'); }catch(e){ ctx = null; }
+    if(!ctx){ canvas.style.display = 'none'; return; }
+
+    var DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var W = 0, H = 0;
+    var particles = [];
+    var mxN = 0, myN = 0;   /* cíl myši, -0.5..0.5 */
+    var pxL = 0, pyL = 0;   /* lerpovaný parallax offset */
+    var rafId = null;
+    var running = false;
+
+    /* 2 hloubkové vrstvy, vzdálená a blízká: velikost / drift / opacity / parallax dosah */
+    var LAYERS = [
+      { share: 0.6, minR: 0.6, maxR: 1.2, speed: 0.06, alpha: 0.3,  reach: 10 },
+      { share: 0.4, minR: 1.2, maxR: 2.4, speed: 0.14, alpha: 0.55, reach: 26 }
+    ];
+    /* převážně neutrální prach, občas brand zabarvení */
+    var TINTS = ['255, 255, 255', '255, 255, 255', '255, 255, 255', '244, 114, 182', '45, 212, 191'];
+
+    var build = function(){
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      particles = [];
+      var total = W < 900 ? 48 : 80;
+      LAYERS.forEach(function(layer, li){
+        var n = Math.round(total * layer.share);
+        for(var i = 0; i < n; i++){
+          var ang = Math.random() * Math.PI * 2;
+          var sp = layer.speed * (0.5 + Math.random() * 0.9);
+          particles.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: layer.minR + Math.random() * (layer.maxR - layer.minR),
+            vx: Math.cos(ang) * sp,
+            vy: Math.sin(ang) * sp - layer.speed * 0.35, /* lehký tah vzhůru */
+            a: layer.alpha * (0.55 + Math.random() * 0.45),
+            li: li,
+            tint: TINTS[(Math.random() * TINTS.length) | 0]
+          });
+        }
+      });
+    };
+
+    var frame = function(){
+      rafId = null;
+      pxL += (mxN - pxL) * 0.04;
+      pyL += (myN - pyL) * 0.04;
+      ctx.clearRect(0, 0, W, H);
+      for(var i = 0; i < particles.length; i++){
+        var p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if(p.x < -6){ p.x = W + 6; } else if(p.x > W + 6){ p.x = -6; }
+        if(p.y < -6){ p.y = H + 6; } else if(p.y > H + 6){ p.y = -6; }
+        var reach = LAYERS[p.li].reach;
+        ctx.globalAlpha = p.a;
+        ctx.fillStyle = 'rgb(' + p.tint + ')';
+        ctx.beginPath();
+        ctx.arc(p.x + pxL * reach, p.y + pyL * reach, p.r, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if(running){ rafId = requestAnimationFrame(frame); }
+    };
+
+    var start = function(){
+      if(!running){
+        running = true;
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    var stop = function(){
+      running = false;
+      if(rafId !== null){
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
+    if(finePointer){
+      window.addEventListener('mousemove', function(e){
+        mxN = e.clientX / window.innerWidth - 0.5;
+        myN = e.clientY / window.innerHeight - 0.5;
+      }, { passive: true });
+    }
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function(){
+      if(resizeTimer){ clearTimeout(resizeTimer); }
+      resizeTimer = setTimeout(build, 180);
+    }, { passive: true });
+
+    /* pauza při skrytém tabu */
+    document.addEventListener('visibilitychange', function(){
+      if(document.hidden){ stop(); } else { start(); }
+    });
+
+    try{
+      build();
+      start();
+    }catch(e){
+      stop();
+      canvas.style.display = 'none';
+    }
+  })();
+
+  /* ---------- specular highlight na skle (z D3): JS jen píše --mouse-x/y ---------- */
+  try{
+    if(finePointer && !reducedMotion){
+      document.documentElement.classList.add('spec-on');
+      Array.prototype.slice.call(document.querySelectorAll('.glass')).forEach(function(panel){
+        if(!panel.querySelector('.spec')){ return; }
+        var sRaf = null, sx = 0, sy = 0;
+        var applySpec = function(){
+          sRaf = null;
+          panel.style.setProperty('--mouse-x', sx + 'px');
+          panel.style.setProperty('--mouse-y', sy + 'px');
+        };
+        panel.addEventListener('pointermove', function(ev){
+          var rect = panel.getBoundingClientRect();
+          sx = ev.clientX - rect.left;
+          sy = ev.clientY - rect.top;
+          if(sRaf === null){ sRaf = requestAnimationFrame(applySpec); }
+        });
+      });
+    }
+  }catch(e){ /* specular je jen ozdoba */ }
+
+  /* ---------- panel expertů: scénáře + chat s bublinami (z D4) ---------- */
+  try{
+    var chatBody = document.getElementById('chatBody');
+    var chipEls = Array.prototype.slice.call(document.querySelectorAll('.chip[data-scn]'));
+    var tabEls = Array.prototype.slice.call(document.querySelectorAll('.term-tab[data-scn]'));
+    var switchEls = chipEls.concat(tabEls);
+
+    if(chatBody){
+      /* 3 scénáře: reálný problém, expert, 2-3 use-casy + odhad úspory */
+      var scenarios = {
+        dochazka:{
+          userText:'Ztrácím 2 hodiny denně na ruční přepisování docházek do excelu...',
+          userTime:'09:41',
+          expert:{ name:'Provozní expert', initial:'P', color:'av-teal' },
+          expertTime:'09:42',
+          replies:[
+            [[{t:'Identifikoval jsem 3 konkrétní use-casy:'}]],
+            [
+              [{t:'1.',c:'num'},{t:' Auto-import z docházkového systému'}],
+              [{t:'2.',c:'num'},{t:' AI agent pro kontrolu chyb a schválení'}],
+              [{t:'3.',c:'num'},{t:' Přímý export do mzdového SW'}]
+            ],
+            [[{t:'Odhadovaná úspora: '},{t:'~8 h/měsíc',c:'hl'},{t:'. Implementace: '},{t:'1 týden',c:'hl'},{t:'.'}]]
+          ]
+        },
+        zakaznici:{
+          userText:'Nestíhám odpovídat zákazníkům, e-maily se mi hromadí i přes víkend...',
+          userTime:'10:15',
+          expert:{ name:'Marketing expert', initial:'M', color:'av-pink' },
+          expertTime:'10:16',
+          replies:[
+            [[{t:'Vidím tady 3 konkrétní use-casy:'}]],
+            [
+              [{t:'1.',c:'num'},{t:' AI návrhy odpovědí na časté dotazy'}],
+              [{t:'2.',c:'num'},{t:' Automatické třídění zpráv podle priority'}],
+              [{t:'3.',c:'num'},{t:' Chatbot na webu pro dotazy mimo pracovní dobu'}]
+            ],
+            [[{t:'Odhadovaná úspora: '},{t:'~6 h/týden',c:'hl'},{t:'. Implementace: '},{t:'2 týdny',c:'hl'},{t:'.'}]]
+          ]
+        },
+        faktury:{
+          userText:'Faktury mi žerou večery, každý měsíc je ručně přepisuju do účetnictví...',
+          userTime:'20:12',
+          expert:{ name:'Účetní expert', initial:'Ú', color:'av-purple' },
+          expertTime:'20:13',
+          replies:[
+            [[{t:'Tohle řeší 2 konkrétní use-casy:'}]],
+            [
+              [{t:'1.',c:'num'},{t:' AI vytěžování faktur z e-mailu rovnou do účetnictví'}],
+              [{t:'2.',c:'num'},{t:' Automatické párování plateb a hlídání splatnosti'}]
+            ],
+            [[{t:'Odhadovaná úspora: '},{t:'~5 h/měsíc',c:'hl'},{t:'. Implementace: '},{t:'1 týden',c:'hl'},{t:'.'}]]
+          ]
+        }
+      };
+
+      var runToken = 0;
+
+      /* záloha statické konverzace pro obnovu při chybě */
+      var staticNodes = Array.prototype.slice.call(chatBody.childNodes).map(function(n){
+        return n.cloneNode(true);
+      });
+
+      var clearBody = function(){
+        while(chatBody.firstChild){ chatBody.removeChild(chatBody.firstChild); }
+      };
+      var restoreStatic = function(){
+        chatBody.classList.remove('fading');
+        clearBody();
+        staticNodes.forEach(function(n){ chatBody.appendChild(n.cloneNode(true)); });
+        chatBody.removeAttribute('aria-hidden');
+      };
+
+      var sleep = function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
+
+      var el = function(tag, cls, text){
+        var n = document.createElement(tag);
+        if(cls){ n.className = cls; }
+        if(text){ n.textContent = text; }
+        return n;
+      };
+
+      var scrollDown = function(){ chatBody.scrollTop = chatBody.scrollHeight; };
+
+      var buildName = function(label, time){
+        var name = el('span','msg-name', label);
+        name.appendChild(el('span','msg-time mono', time));
+        return name;
+      };
+
+      var buildAvatar = function(isUser, colorCls, initial){
+        var av = el('span', isUser ? 'msg-av msg-av-user' : 'msg-av');
+        av.setAttribute('aria-hidden','true');
+        av.appendChild(el('span', colorCls || '', initial));
+        return av;
+      };
+
+      var buildUserMsg = function(scn){
+        var msg = el('div','msg msg-user');
+        msg.appendChild(buildAvatar(true, '', 'T'));
+        var body = el('div','msg-body');
+        body.appendChild(buildName('Ty', scn.userTime));
+        var bub = el('div','bubble');
+        body.appendChild(bub);
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return bub;
+      };
+
+      var buildExpertMsg = function(scn){
+        var msg = el('div','msg msg-ai');
+        msg.appendChild(buildAvatar(false, scn.expert.color, scn.expert.initial));
+        var body = el('div','msg-body');
+        body.appendChild(buildName(scn.expert.name, scn.expertTime));
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return body;
+      };
+
+      /* pulzující indikátor „expert píše" */
+      var buildTyping = function(scn){
+        var msg = el('div','msg msg-ai msg-typing');
+        msg.appendChild(buildAvatar(false, scn.expert.color, scn.expert.initial));
+        var body = el('div','msg-body');
+        var bub = el('div','bubble bubble-typing');
+        bub.appendChild(el('span','', scn.expert.name + ' píše'));
+        var dots = el('span','dots');
+        for(var d = 0; d < 3; d++){
+          var dot = document.createElement('i');
+          dot.textContent = '.';
+          dots.appendChild(dot);
+        }
+        bub.appendChild(dots);
+        body.appendChild(bub);
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return msg;
+      };
+
+      var fillBubble = function(bub, lines){
+        lines.forEach(function(parts){
+          var ln = el('span','line');
+          parts.forEach(function(part){
+            ln.appendChild(el('span', part.c || '', part.t));
+          });
+          bub.appendChild(ln);
+        });
+      };
+
+      /* statické vykreslení celé konverzace (reduced motion) */
+      var renderStatic = function(scn){
+        clearBody();
+        buildUserMsg(scn).textContent = scn.userText;
+        var body = buildExpertMsg(scn);
+        scn.replies.forEach(function(lines){
+          var bub = el('div','bubble');
+          fillBubble(bub, lines);
+          body.appendChild(bub);
+        });
+        chatBody.removeAttribute('aria-hidden');
+      };
+
+      /* psaní po znacích (zpráva uživatele) */
+      var typeChars = function(node, text, speed, token){
+        return new Promise(function(resolve){
+          var i = 0;
+          var step = function(){
+            if(token !== runToken || i >= text.length){ resolve(); return; }
+            node.textContent += text.charAt(i);
+            i++;
+            scrollDown();
+            setTimeout(step, speed + Math.random() * speed * .8);
+          };
+          step();
+        });
+      };
+
+      /* streamování po kouskách (odpověď experta) */
+      var streamChunks = function(node, text, delay, token){
+        var chunks = text.match(/\S+\s*/g) || [text];
+        return new Promise(function(resolve){
+          var i = 0;
+          var step = function(){
+            if(token !== runToken || i >= chunks.length){ resolve(); return; }
+            node.textContent += chunks[i];
+            i++;
+            scrollDown();
+            setTimeout(step, delay + Math.random() * delay * .6);
+          };
+          step();
+        });
+      };
+
+      /* jemný restart: fade out, vyčistit, fade in (jen opacity) */
+      var fadeReset = function(token){
+        return new Promise(function(resolve){
+          chatBody.classList.add('fading');
+          setTimeout(function(){
+            if(token === runToken){ clearBody(); }
+            chatBody.classList.remove('fading');
+            setTimeout(resolve, 260);
+          }, 420);
+        });
+      };
+
+      var playScenario = async function(scn, token){
+        await sleep(650);
+        if(token !== runToken){ return; }
+
+        /* 1. uživatel píše svůj problém */
+        var userBub = buildUserMsg(scn);
+        await typeChars(userBub, scn.userText, 26, token);
+        if(token !== runToken){ return; }
+        await sleep(480);
+        if(token !== runToken){ return; }
+
+        /* 2. expert píše (pulzující tečky) */
+        var typing = buildTyping(scn);
+        await sleep(1700);
+        if(typing.parentNode){ typing.parentNode.removeChild(typing); }
+        if(token !== runToken){ return; }
+
+        /* 3. odpověď experta streamovaná po kouskách */
+        var body = buildExpertMsg(scn);
+        for(var b = 0; b < scn.replies.length; b++){
+          var bub = el('div','bubble');
+          body.appendChild(bub);
+          var lines = scn.replies[b];
+          for(var l = 0; l < lines.length; l++){
+            var ln = el('span','line');
+            bub.appendChild(ln);
+            var parts = lines[l];
+            for(var p = 0; p < parts.length; p++){
+              var seg = el('span', parts[p].c || '');
+              ln.appendChild(seg);
+              await streamChunks(seg, parts[p].t, 55, token);
+              if(token !== runToken){ return; }
+            }
+          }
+          await sleep(300);
+          if(token !== runToken){ return; }
+        }
+
+        /* 4. pauza, pak smyčka */
+        await sleep(5200);
+      };
+
+      var runLoop = async function(id, token){
+        for(;;){
+          if(token !== runToken){ return; }
+          if(chatBody.childElementCount){ await fadeReset(token); }
+          if(token !== runToken){ return; }
+          await playScenario(scenarios[id], token);
+        }
+      };
+
+      var startFilm = function(id){
+        runToken++;
+        var token = runToken;
+        chatBody.setAttribute('aria-hidden','true'); /* čtečky mají sr-only shrnutí */
+        runLoop(id, token).catch(function(){
+          /* při jakékoli chybě vrať statickou konverzaci */
+          restoreStatic();
+        });
+      };
+
+      var select = function(id){
+        if(!scenarios[id]){ return; }
+        switchEls.forEach(function(b){
+          var on = b.getAttribute('data-scn') === id;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if(reducedMotion){
+          runToken++;
+          renderStatic(scenarios[id]);
+        }else{
+          startFilm(id);
+        }
+      };
+
+      switchEls.forEach(function(b){
+        b.addEventListener('click', function(){ select(b.getAttribute('data-scn')); });
+      });
+
+      /* výchozí „film": docházkový scénář */
+      if(!reducedMotion){
+        startFilm('dochazka');
+      }
+    }
+  }catch(e){
+    /* animace je jen ozdoba, statická konverzace v HTML zůstává */
+  }
+
+  /* ---------- tlačítko „Vyzkoušet scénáře" ---------- */
+  try{
+    var scenBtn = document.getElementById('scenBtn');
+    var chipsBox = document.getElementById('scenare');
+    if(scenBtn && chipsBox){
+      scenBtn.addEventListener('click', function(e){
+        e.preventDefault();
+        try{
+          chipsBox.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block:'center' });
+        }catch(err){
+          chipsBox.scrollIntoView();
+        }
+        var firstChip = chipsBox.querySelector('.chip');
+        if(firstChip){
+          try{ firstChip.focus({ preventScroll:true }); }catch(err2){ firstChip.focus(); }
+        }
+      });
+    }
+  }catch(e){
+    /* fallback: odkaz #scenare funguje i bez JS */
+  }
+
+  /* ---------- command palette ---------- */
+  try{
+    var overlay = document.getElementById('cpOverlay');
+    var input = document.getElementById('cpInput');
+    var list = document.getElementById('cpList');
+    var trigger = document.getElementById('cmdBtn');
+    if(overlay && input && list){
+      var items = Array.prototype.slice.call(list.querySelectorAll('li'));
+      var lastFocus = null;
+      var idx = 0;
+
+      var visibleItems = function(){
+        return items.filter(function(li){ return !li.hidden; });
+      };
+      var setActive = function(i){
+        var vis = visibleItems();
+        items.forEach(function(li){ li.classList.remove('active'); });
+        if(!vis.length){ return; }
+        idx = ((i % vis.length) + vis.length) % vis.length;
+        vis[idx].classList.add('active');
+      };
+      var applyFilter = function(q){
+        q = (q || '').trim().toLowerCase();
+        items.forEach(function(li){
+          li.hidden = !!q && li.textContent.toLowerCase().indexOf(q) === -1;
+        });
+        setActive(0);
+      };
+      var openCP = function(){
+        lastFocus = document.activeElement;
+        overlay.hidden = false;
+        document.body.classList.add('cp-open');
+        input.value = '';
+        applyFilter('');
+        requestAnimationFrame(function(){ input.focus(); });
+      };
+      var closeCP = function(){
+        overlay.hidden = true;
+        document.body.classList.remove('cp-open');
+        if(lastFocus && lastFocus.focus){ lastFocus.focus(); }
+      };
+
+      input.addEventListener('input', function(){ applyFilter(input.value); });
+
+      document.addEventListener('keydown', function(e){
+        if((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')){
+          e.preventDefault();
+          if(overlay.hidden){ openCP(); } else { closeCP(); }
+          return;
+        }
+        if(overlay.hidden){ return; }
+        if(e.key === 'Escape'){ closeCP(); }
+        else if(e.key === 'ArrowDown'){ e.preventDefault(); setActive(idx + 1); }
+        else if(e.key === 'ArrowUp'){ e.preventDefault(); setActive(idx - 1); }
+        else if(e.key === 'Tab'){
+          /* focus trap: fokus krouží jen uvnitř palety */
+          e.preventDefault();
+          var focusables = [input].concat(visibleItems().map(function(li){
+            return li.querySelector('a');
+          }).filter(Boolean));
+          if(!focusables.length){ return; }
+          var pos = focusables.indexOf(document.activeElement);
+          var next;
+          if(e.shiftKey){
+            next = pos <= 0 ? focusables.length - 1 : pos - 1;
+          }else{
+            next = (pos === -1 || pos === focusables.length - 1) ? 0 : pos + 1;
+          }
+          focusables[next].focus();
+        }
+        else if(e.key === 'Enter'){
+          e.preventDefault();
+          var vis = visibleItems();
+          var active = vis.filter(function(li){ return li.classList.contains('active'); })[0] || vis[0];
+          if(active){
+            var a = active.querySelector('a');
+            closeCP();
+            if(a){ location.hash = a.getAttribute('href'); }
+          }
+        }
+      });
+
+      overlay.addEventListener('click', function(e){
+        if(e.target === overlay){ closeCP(); }
+      });
+      list.addEventListener('click', function(){ closeCP(); });
+      items.forEach(function(li){
+        var markActive = function(){
+          items.forEach(function(x){ x.classList.remove('active'); });
+          li.classList.add('active');
+          idx = visibleItems().indexOf(li);
+        };
+        li.addEventListener('mouseenter', markActive);
+        var a = li.querySelector('a');
+        if(a){ a.addEventListener('focus', markActive); }
+      });
+      if(trigger){
+        trigger.addEventListener('click', function(e){
+          e.preventDefault();
+          openCP();
+        });
+      }
+    }
+  }catch(e){
+    /* paleta je nadstavba, odkazy v nav fungují i bez ní */
+  }
+})();
+</script>
+
+</body>
+</html>

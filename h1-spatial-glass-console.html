@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>skiwidoo.ai | Hybrid 1: Spatial + Glass + Console</title>
+<meta name="description" content="skiwidoo.ai tě provede světem AI. Kurzy, nástroje a AI agenti pro české a slovenské firmy.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ============ TOKENY (základ D1 + sklo D3) ============ */
+  :root {
+    --pink: #f472b6;
+    --purple: #b06ef5;
+    --teal: #2dd4bf;
+    --bg: #050506;
+    --text: #f5f3f7;
+    --muted: rgba(245, 243, 247, 0.62);
+    --faint: rgba(245, 243, 247, 0.4);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-soft: rgba(255, 255, 255, 0.05);
+    --glass: rgba(12, 11, 26, 0.6);
+    --glass-strong: rgba(12, 11, 26, 0.78);
+    --edge-soft: rgba(255, 255, 255, 0.09);
+    --radius-lg: 24px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --grad: linear-gradient(100deg, var(--pink) 0%, var(--purple) 50%, var(--teal) 100%);
+  }
+
+  /* pružinový návrat magnetických CTA: linear() aproximace, bezier výše je fallback */
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root {
+      --spring: linear(
+        0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%,
+        1.017 20.4%, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
+        1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%,
+        0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1 100%
+      );
+    }
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Poppins', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection { background: rgba(176, 110, 245, 0.4); color: #fff; }
+
+  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ============ POZADÍ Z D1: base, bloby, grid, zrno ============ */
+
+  .bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .bg-base {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 120% 90% at 50% -10%,
+      #0a0a0f 0%,
+      #08080c 45%,
+      #030304 100%);
+  }
+  .bg-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(140px);
+  }
+  .bg-blob-pink {
+    width: 55vmax;
+    height: 55vmax;
+    top: -22vmax;
+    left: -16vmax;
+    background: radial-gradient(circle, var(--pink), transparent 65%);
+    opacity: 0.18;
+  }
+  .bg-blob-teal {
+    width: 60vmax;
+    height: 60vmax;
+    bottom: -26vmax;
+    right: -18vmax;
+    background: radial-gradient(circle, var(--teal), transparent 65%);
+    opacity: 0.16;
+  }
+  .bg-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 75%);
+  }
+  /* dlaždicované SVG zrno (malá 160px dlaždice, žádné full-screen filtry za běhu) */
+  .bg-noise {
+    position: absolute;
+    inset: 0;
+    opacity: 0.015;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+    background-repeat: repeat;
+  }
+
+  .spotlight {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1100px;
+    height: 1100px;
+    margin-top: -550px;
+    margin-left: -550px;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    background: radial-gradient(circle,
+      rgba(176, 110, 245, 0.14) 0%,
+      rgba(244, 114, 182, 0.07) 32%,
+      rgba(45, 212, 191, 0.045) 52%,
+      transparent 70%);
+    transform: translate3d(50vw, 40vh, 0);
+    will-change: transform;
+    mix-blend-mode: screen;
+  }
+
+  /* dust field canvas sedí nad statickým pozadím, pod obsahem */
+  .dust-layer {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* ============ SKLO Z D3: refraktivní rim + sheen ============ */
+
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    backdrop-filter: blur(20px) saturate(170%);
+    border: 1px solid var(--edge-soft);
+    border-radius: var(--radius-lg);
+    position: relative;
+    /* refraktivní rim: světlá horní hrana, měkčí boky, tmavší spodek + hloubka */
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      inset 1px 0 0 rgba(255, 255, 255, 0.05),
+      inset -1px 0 0 rgba(255, 255, 255, 0.05),
+      inset 0 -1px 0 rgba(2, 2, 10, 0.55),
+      0 24px 50px -28px rgba(0, 0, 0, 0.55);
+  }
+  .glass::before { /* vnitřní sheen nahoře */
+    content: "";
+    position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 22%, rgba(255, 255, 255, 0) 55%);
+    opacity: 0.9;
+  }
+  .glass::after { /* border gradient přes mask: nahoře světlý, dole ztmavený */
+    content: "";
+    position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    border: 1px solid transparent;
+    background: linear-gradient(180deg,
+      rgba(255, 255, 255, 0.38) 0%,
+      rgba(255, 255, 255, 0.12) 26%,
+      rgba(255, 255, 255, 0.04) 58%,
+      rgba(0, 0, 0, 0.38) 100%) border-box;
+    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+  }
+  /* SPECULAR HIGHLIGHT: radial světlo sleduje --mouse-x/--mouse-y (nastavuje JS,
+     rAF throttle). Aktivní jen s .spec-on na <html>. Animuje se pouze opacity. */
+  .spec {
+    position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+    opacity: 0; transition: opacity 0.35s ease;
+    background: radial-gradient(240px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.045) 38%, rgba(255, 255, 255, 0) 68%);
+  }
+  .spec-on .glass:hover .spec { opacity: 1; }
+
+  /* ============ ZPĚT NA PŘEHLED ============ */
+
+  .back-link {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    z-index: 120;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(10, 10, 15, 0.65);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: color 0.3s var(--ease), border-color 0.3s var(--ease), transform 0.3s var(--ease);
+  }
+  .back-link:hover {
+    color: var(--text);
+    border-color: rgba(176, 110, 245, 0.45);
+    transform: translateY(-1px);
+  }
+
+  /* ============ NAV (struktura D1) ============ */
+
+  .nav {
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(1140px, calc(100% - 32px));
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 12px 22px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(10, 10, 15, 0.62);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 8px 20px rgba(0, 0, 0, 0.35),
+      0 24px 40px rgba(0, 0, 0, 0.35);
+    animation: navIn 0.9s var(--ease) 0.1s both;
+  }
+  @keyframes navIn {
+    from { opacity: 0; transform: translateX(-50%) translateY(-18px); }
+    to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    filter: drop-shadow(0 0 10px rgba(176, 110, 245, 0.55));
+  }
+  .brand span {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    background: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+  }
+  .nav-links a {
+    display: block;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--muted);
+    text-decoration: none;
+    border-radius: 999px;
+    transition: color 0.25s var(--ease), background-color 0.25s var(--ease);
+  }
+  .nav-links a:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  /* ============ TLAČÍTKA Z D3 (gradient + glow + shimmer) + MAGNET Z D1 ============ */
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-family: inherit;
+    font-weight: 600;
+    border-radius: 999px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    text-align: center;
+    text-decoration: none;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn-ghost {
+    padding: 9px 20px;
+    font-size: 0.85rem;
+    color: var(--text);
+    border-color: var(--line);
+    background: rgba(12, 11, 26, 0.55);
+    transition: border-color 0.25s var(--ease), background-color 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+  .btn-ghost:hover {
+    border-color: rgba(45, 212, 191, 0.5);
+    background: rgba(45, 212, 191, 0.07);
+    transform: translateY(-1px);
+  }
+  .btn-ghost:active { transform: scale(0.97); }
+
+  .btn-grad {
+    padding: 10px 22px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #fff;
+    /* tmavší stopy brand gradientu, ať bílý text splní kontrast */
+    background: linear-gradient(100deg, #db2777 0%, #9333ea 55%, #0d9488 130%);
+    box-shadow: 0 8px 26px -8px rgba(147, 51, 234, 0.7);
+    /* magnetický posun z D1: JS nastavuje --mx/--my, spring easing vrací zpět */
+    transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+    transition: box-shadow 0.3s var(--ease), transform 0.6s var(--spring);
+    will-change: transform;
+  }
+  .btn-grad:hover {
+    box-shadow: 0 0 38px rgba(176, 110, 245, 0.55), 0 0 18px rgba(45, 212, 191, 0.3), 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .btn-grad:active {
+    transform: translate3d(var(--mx, 0px), var(--my, 0px), 0) scale(0.96);
+  }
+  .btn-grad::before { /* glow vrstva, animujeme jen opacity */
+    content: "";
+    position: absolute; inset: -2px; z-index: -1; border-radius: inherit;
+    background: linear-gradient(100deg, var(--pink), var(--purple), var(--teal));
+    filter: blur(14px);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .btn-grad:hover::before { opacity: 0.75; }
+  /* shimmer / glint: projíždějící světlo, čistě transform */
+  .shimmer .glint {
+    content: "";
+    position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%;
+    background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0) 100%);
+    transform: translateX(-160%) skewX(-18deg);
+    animation: glint 3.4s var(--ease) infinite;
+    animation-delay: 1.2s;
+    pointer-events: none;
+  }
+  @keyframes glint {
+    0%   { transform: translateX(-160%) skewX(-18deg); }
+    38%  { transform: translateX(320%) skewX(-18deg); }
+    100% { transform: translateX(320%) skewX(-18deg); }
+  }
+
+  .btn-hero {
+    padding: 16px 32px;
+    font-size: 1rem;
+    box-shadow: 0 14px 44px -10px rgba(244, 114, 182, 0.55), 0 8px 30px -6px rgba(45, 212, 191, 0.35);
+  }
+
+  /* ============ FOCUS VISIBLE ============ */
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 3px;
+  }
+  .btn-grad:focus-visible {
+    outline: 2px solid rgba(245, 243, 247, 0.9);
+    outline-offset: 3px;
+  }
+
+  /* ============ LAYOUT ============ */
+
+  main { position: relative; z-index: 1; }
+
+  .container {
+    width: min(1140px, calc(100% - 48px));
+    margin: 0 auto;
+  }
+
+  /* ============ HERO (struktura D1: text vlevo, okno vpravo) ============ */
+
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 170px 0 90px;
+  }
+
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+    align-items: center;
+    gap: 52px;
+  }
+
+  .hero-copy .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 16px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(12, 11, 26, 0.6);
+    margin-bottom: 26px;
+  }
+  .eyebrow .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--grad);
+    box-shadow: 0 0 10px rgba(244, 114, 182, 0.8);
+    animation: pulseDot 2.4s ease-in-out infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(1.35); opacity: 0.7; }
+  }
+
+  .hero h1 {
+    font-size: clamp(2.2rem, 4.8vw, 3.6rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    margin-bottom: 22px;
+  }
+
+  .grad-text {
+    background: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+
+  .hero-sub {
+    font-size: clamp(1.05rem, 2vw, 1.3rem);
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .hero-desc {
+    font-size: 1rem;
+    color: var(--muted);
+    max-width: 46ch;
+    margin-bottom: 36px;
+  }
+
+  .hero-cta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+
+  .hero-note {
+    margin-top: 18px;
+    font-size: 0.72rem;
+    color: var(--faint);
+    letter-spacing: 0.03em;
+  }
+
+  /* orchestrace nástupu hero */
+  .stagger {
+    opacity: 0;
+    transform: translateY(28px);
+    animation: riseIn 1s var(--ease) forwards;
+  }
+  .stagger.d1 { animation-delay: 0.25s; }
+  .stagger.d2 { animation-delay: 0.4s; }
+  .stagger.d3 { animation-delay: 0.55s; }
+  .stagger.d4 { animation-delay: 0.7s; }
+  .stagger.d5 { animation-delay: 0.85s; }
+  @keyframes riseIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ============ HERO SCÉNA: chat okno z D4 + orbitální dekorace z D1 ============ */
+
+  .scene-wrap {
+    perspective: 1200px;
+    opacity: 0;
+    animation: sceneIn 1.3s var(--ease) 0.5s forwards;
+  }
+  @keyframes sceneIn {
+    from { opacity: 0; transform: translateY(34px) scale(0.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .scene {
+    position: relative;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  /* parallax vrstva: JS posouvá každou vrstvu vlastní rychlostí při scrollu */
+  .plx {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .plx-far { filter: blur(1.4px); opacity: 0.75; }
+
+  /* zmenšené orbity + glow z D1 jako dekorace za oknem */
+  .deco {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(560px, 110%);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .core-glow {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 62%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle,
+      rgba(176, 110, 245, 0.3) 0%,
+      rgba(244, 114, 182, 0.15) 40%,
+      transparent 70%);
+    filter: blur(18px);
+    animation: glowPulse 4s ease-in-out infinite;
+  }
+  @keyframes glowPulse {
+    0%, 100% { opacity: 0.75; transform: translate(-50%, -50%) scale(1); }
+    50%      { opacity: 1;    transform: translate(-50%, -50%) scale(1.14); }
+  }
+  .ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    will-change: transform;
+  }
+  .ring .orb {
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+    border-radius: 50%;
+  }
+  .ring-1 {
+    width: 76%; aspect-ratio: 1;
+    margin: -38% 0 0 -38%;
+    animation: spin 18s linear infinite;
+  }
+  .ring-1 .orb {
+    background: radial-gradient(circle, #fff 0%, var(--pink) 45%, transparent 75%);
+    box-shadow: 0 0 14px 3px rgba(244, 114, 182, 0.8);
+  }
+  .ring-2 {
+    width: 100%; aspect-ratio: 1;
+    margin: -50% 0 0 -50%;
+    border-color: rgba(255, 255, 255, 0.06);
+    animation: spinBack 28s linear infinite;
+  }
+  .ring-2 .orb {
+    width: 8px; height: 8px; margin-left: -4px; top: -4px;
+    background: radial-gradient(circle, #fff 0%, var(--teal) 45%, transparent 75%);
+    box-shadow: 0 0 14px 3px rgba(45, 212, 191, 0.8);
+  }
+  @keyframes spin     { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
+  @keyframes spinBack { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+
+  /* ============ CHAT OKNO PANELU EXPERTŮ (D4, provedení sklo D3) ============ */
+
+  .term-wrap {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+  }
+  .term {
+    overflow: hidden;
+    border-radius: 18px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      inset 0 -1px 0 rgba(2, 2, 10, 0.55),
+      0 30px 80px rgba(0, 0, 0, 0.55),
+      0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+  .term-hairline {
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px; z-index: 2;
+    background: linear-gradient(90deg, transparent, rgba(244, 114, 182, 0.5), rgba(176, 110, 245, 0.5), rgba(45, 212, 191, 0.5), transparent);
+    pointer-events: none;
+  }
+  .term-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line-soft);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .tdot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .tdot-r { background: #ff5f57; }
+  .tdot-y { background: #febc2e; }
+  .tdot-g { background: #28c840; }
+  .term-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--faint);
+    margin: 0 auto;
+    padding-right: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat {
+    position: relative;
+    height: 348px;
+    overflow-y: auto;
+    padding: 18px 16px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    transition: opacity 0.45s ease;
+  }
+  .chat.fading { opacity: 0; }
+  .chat::-webkit-scrollbar { width: 8px; }
+  .chat::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
+
+  .msg { display: flex; gap: 10px; align-items: flex-start; }
+  .msg-user { flex-direction: row-reverse; }
+  .msg-av {
+    width: 34px; height: 34px; border-radius: 50%;
+    padding: 2px;
+    background: var(--grad);
+    flex: none;
+    margin-top: 16px;
+  }
+  .msg-typing .msg-av { margin-top: 0; }
+  .msg-av-user { background: rgba(255, 255, 255, 0.16); }
+  .msg-av > span {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%; border-radius: 50%;
+    background: #14121f;
+    font-size: 13.5px; font-weight: 700;
+  }
+  .msg-av-user > span { color: var(--muted); }
+  .av-teal { color: var(--teal); }
+
+  .msg-body {
+    display: flex; flex-direction: column; gap: 6px;
+    align-items: flex-start;
+    max-width: 80%; min-width: 0;
+  }
+  .msg-user .msg-body { align-items: flex-end; }
+  .msg-name {
+    font-size: 11px; font-weight: 500;
+    color: var(--faint);
+    padding: 0 4px;
+  }
+  .msg-time {
+    font-size: 10px; color: var(--faint);
+    margin-left: 6px; letter-spacing: 0.03em;
+  }
+  .bubble {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line-soft);
+    border-radius: 4px 14px 14px 14px;
+    padding: 9px 13px;
+    color: var(--text);
+    word-break: break-word;
+  }
+  .msg-user .bubble {
+    background: rgba(176, 110, 245, 0.13);
+    border-color: rgba(176, 110, 245, 0.28);
+    border-radius: 14px 4px 14px 14px;
+  }
+  .bubble .line { display: block; }
+  .bubble .num { color: var(--purple); font-weight: 600; }
+  .bubble .hl { color: var(--teal); font-weight: 600; }
+  .bubble-typing {
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .bubble-typing .dots { margin-left: 2px; }
+
+  .dots i {
+    font-style: normal;
+    animation: dotblink 1.2s ease-in-out infinite;
+    opacity: 0;
+  }
+  .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dotblink {
+    0%, 60%, 100% { opacity: 0; }
+    30% { opacity: 1; }
+  }
+
+  .scanline {
+    position: absolute;
+    left: 0; right: 0; top: -90px; height: 90px;
+    background: linear-gradient(180deg, transparent, rgba(45, 212, 191, 0.055) 50%, rgba(176, 110, 245, 0.045) 70%, transparent);
+    animation: scan 7.5s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes scan {
+    from { transform: translateY(0); }
+    to   { transform: translateY(640px); }
+  }
+
+  .term-input {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line-soft);
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .term-input input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-family: 'Poppins', sans-serif;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .term-input input::placeholder { color: var(--faint); opacity: 1; }
+  .send-hint {
+    width: 36px; height: 36px; flex: none;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--grad);
+    color: #0b0d10;
+    font-size: 14px;
+    opacity: 0.6;
+  }
+
+  .term-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line-soft);
+    background: rgba(255, 255, 255, 0.02);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+  }
+  .status-left { color: var(--teal); display: inline-flex; align-items: center; gap: 8px; }
+  .status-right { color: var(--faint); }
+  .pulse {
+    display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--teal);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.35; transform: scale(0.8); }
+  }
+
+  /* ============ SEKCE ============ */
+
+  section { position: relative; }
+  section[id] { scroll-margin-top: 140px; }
+  .section-pad { padding: 96px 0; }
+
+  .section-head {
+    text-align: center;
+    max-width: 640px;
+    margin: 0 auto 56px;
+  }
+  .section-head h2 {
+    font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  /* scroll reveal: skrytý stav platí jen s aktivním JS */
+  .reveal { transition: opacity 0.9s var(--ease), transform 0.9s var(--ease); }
+  html.js .reveal { opacity: 0; transform: translateY(30px); }
+  html.js .reveal.in { opacity: 1; transform: translateY(0); }
+  html.js .reveal.dl-1 { transition-delay: 0.08s; }
+  html.js .reveal.dl-2 { transition-delay: 0.16s; }
+  html.js .reveal.dl-3 { transition-delay: 0.24s; }
+  html.js .reveal.dl-4 { transition-delay: 0.32s; }
+  html.js .reveal.dl-5 { transition-delay: 0.4s; }
+
+  /* ============ STATISTIKY (struktura D1, panel sklo D3) ============ */
+
+  .stats-panel {
+    padding: 14px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .stat {
+    position: relative;
+    text-align: center;
+    padding: 26px 12px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    transition: background-color 0.3s var(--ease), transform 0.3s var(--ease);
+  }
+  .stat:hover {
+    background: rgba(255, 255, 255, 0.03);
+    transform: translateY(-4px);
+  }
+  .stat:hover .label { color: var(--text); }
+  .stat .num {
+    font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    color: var(--text);
+  }
+  .stat .num .plus {
+    background: var(--grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+  .stat .label {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--muted);
+    transition: color 0.3s var(--ease);
+  }
+
+  /* ============ TŘI CESTY (struktura D1, karty sklo D3) ============ */
+
+  .paths-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+  }
+
+  .path-card {
+    padding: 36px 30px;
+    height: 100%;
+    transition: transform 0.3s var(--ease);
+  }
+  .path-card:hover { transform: translateY(-7px); }
+  .path-card .aura { /* barevná aura karty, animujeme jen opacity */
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    filter: blur(20px);
+    pointer-events: none;
+  }
+  .path-card:hover .aura { opacity: 0.55; }
+  .pc-pink   .aura { background: radial-gradient(60% 60% at 50% 20%, rgba(244, 114, 182, 0.55), transparent 75%); }
+  .pc-purple .aura { background: radial-gradient(60% 60% at 50% 20%, rgba(176, 110, 245, 0.55), transparent 75%); }
+  .pc-teal   .aura { background: radial-gradient(60% 60% at 50% 20%, rgba(45, 212, 191, 0.5), transparent 75%); }
+
+  .pc-pink   { --accent-soft: rgba(244, 114, 182, 0.1);  --accent-line: rgba(244, 114, 182, 0.4);  --accent-glow: rgba(244, 114, 182, 0.14); }
+  .pc-purple { --accent-soft: rgba(176, 110, 245, 0.1);  --accent-line: rgba(176, 110, 245, 0.4);  --accent-glow: rgba(176, 110, 245, 0.14); }
+  .pc-teal   { --accent-soft: rgba(45, 212, 191, 0.1);   --accent-line: rgba(45, 212, 191, 0.4);   --accent-glow: rgba(45, 212, 191, 0.14); }
+
+  .path-card .icon-tile {
+    width: 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    margin-bottom: 22px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    box-shadow: 0 0 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition: transform 0.3s var(--ease);
+    position: relative;
+    z-index: 1;
+  }
+  .path-card:hover .icon-tile { transform: translateY(-3px) scale(1.02); }
+  .path-card .icon-tile svg { width: 24px; height: 24px; }
+
+  .path-card h3 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin-bottom: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .path-card p {
+    font-size: 0.92rem;
+    color: var(--muted);
+    position: relative;
+    z-index: 1;
+  }
+
+  /* rozšíření karet o badge/pills/CTA (obsah „Co dnes nabízíme") */
+  .path-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .path-badge {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--teal);
+    border: 1px solid rgba(45, 212, 191, 0.4);
+    border-radius: 999px;
+    background: rgba(45, 212, 191, 0.1);
+    z-index: 1;
+  }
+  .path-badge .pulse { width: 6px; height: 6px; }
+  .path-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+    position: relative;
+    z-index: 1;
+  }
+  .path-pill {
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--muted);
+  }
+  .path-foot {
+    margin-top: auto;
+    padding-top: 24px;
+    position: relative;
+    z-index: 1;
+  }
+  .path-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: none;
+    transition: gap 0.25s var(--ease), color 0.25s var(--ease);
+  }
+  .path-cta:hover { gap: 10px; color: var(--teal); }
+  .path-cta-soon {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--faint);
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  /* ============ ZÁVĚREČNÉ CTA (struktura D1, panel sklo D3) ============ */
+
+  .cta-final { padding: 30px 0 130px; }
+  .finale-panel {
+    text-align: center;
+    padding: 76px 34px;
+    overflow: hidden;
+  }
+  .finale-panel .halo {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      radial-gradient(45% 70% at 18% 100%, rgba(244, 114, 182, 0.28), transparent 70%),
+      radial-gradient(45% 70% at 82% 100%, rgba(45, 212, 191, 0.24), transparent 70%),
+      radial-gradient(60% 80% at 50% 0%, rgba(176, 110, 245, 0.26), transparent 70%);
+  }
+  .finale-panel h2 {
+    font-size: clamp(2rem, 4.4vw, 3.1rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    position: relative;
+    z-index: 1;
+  }
+  .finale-panel .btn { margin-top: 34px; position: relative; z-index: 1; }
+
+  /* ============ FOOTER ============ */
+
+  footer {
+    position: relative;
+    z-index: 1;
+    border-top: 1px solid var(--line);
+    padding: 34px 0;
+  }
+  .footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .footer-inner .brand img { width: 24px; height: 24px; }
+  .footer-inner .brand span { font-size: 0.9rem; }
+  .footer-inner small {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  /* ============ A11Y: BEZ BACKDROP-FILTER ============ */
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .glass { background: var(--glass-strong); }
+    .nav { background: rgba(10, 10, 15, 0.92); }
+    .back-link { background: rgba(10, 10, 15, 0.88); }
+    .btn-ghost { background: rgba(12, 11, 26, 0.85); }
+  }
+
+  /* ============ A11Y: REDUCED TRANSPARENCY ============ */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass, .nav, .back-link, .btn-ghost {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .glass { background: rgba(13, 12, 24, 0.97); }
+    .nav { background: rgba(11, 10, 20, 0.98); }
+    .back-link, .btn-ghost { background: rgba(13, 12, 24, 0.96); }
+    .bg-noise { display: none; }
+  }
+
+  /* ============ RESPONZIVITA ============ */
+
+  @media (max-width: 960px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+      gap: 60px;
+      text-align: center;
+    }
+    .hero-copy .eyebrow { margin-left: auto; margin-right: auto; }
+    .hero-desc { margin-left: auto; margin-right: auto; }
+    .hero-cta-row { justify-content: center; }
+    .scene-wrap { order: 2; }
+    .stats-grid { grid-template-columns: repeat(3, 1fr); }
+    .paths-grid { grid-template-columns: 1fr; max-width: 480px; margin: 0 auto; }
+  }
+
+  @media (max-width: 860px) {
+    .nav-links { display: none; }
+    .nav { top: 56px; }
+    .hero { padding-top: 150px; }
+  }
+
+  @media (max-width: 560px) {
+    .nav-actions .btn-ghost { display: none; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .stats-grid .stat:last-child { grid-column: 1 / -1; }
+    .hero { padding: 140px 0 70px; }
+    .hero-grid { gap: 44px; }
+    .btn-hero { padding: 15px 24px; font-size: 0.92rem; }
+    .section-pad { padding: 72px 0; }
+    .deco { width: 118%; }
+    .ring-2 { display: none; }
+    .chat { height: 400px; font-size: 13px; padding: 14px 12px 8px; }
+    .status-right { display: none; }
+  }
+
+  /* ============ REDUCED MOTION ============ */
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .spotlight, .dust-layer, .scanline { display: none; }
+    .stagger, .scene-wrap { opacity: 1; transform: none; animation: none; }
+    .plx, .btn-grad { transform: none !important; }
+    .shimmer .glint { animation: none; opacity: 0; }
+    .spec { display: none; }
+    .dots i { opacity: 1; animation: none; }
+    html.js .reveal { opacity: 1 !important; transform: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg" aria-hidden="true">
+  <div class="bg-base"></div>
+  <div class="bg-blob bg-blob-pink"></div>
+  <div class="bg-blob bg-blob-teal"></div>
+  <div class="bg-grid"></div>
+  <div class="bg-noise"></div>
+</div>
+<div class="spotlight" id="spotlight" aria-hidden="true"></div>
+<canvas class="dust-layer" id="dust" aria-hidden="true"></canvas>
+
+<a class="back-link" href="./index.html">&#8592; Přehled návrhů</a>
+
+<header class="nav">
+  <a class="brand" href="#">
+    <img src="./assets/skiwidoo-logo.png" alt="skiwidoo.ai logo">
+    <span>skiwidoo.ai</span>
+  </a>
+  <nav aria-label="Hlavní navigace">
+    <ul class="nav-links">
+      <li><a href="#cesty">Služby</a></li>
+      <li><a href="#cesty">Kurzy</a></li>
+      <li><a href="#zaver">Experti</a></li>
+      <li><a href="#cesty">SaaS</a></li>
+      <li><a href="#zaver">Kontakt</a></li>
+    </ul>
+  </nav>
+  <div class="nav-actions">
+    <a class="btn btn-ghost" href="#">Přihlásit</a>
+    <a class="btn btn-grad shimmer" href="#"><span class="glint" aria-hidden="true"></span>Registrovat</a>
+  </div>
+</header>
+
+<main>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-grid">
+
+        <div class="hero-copy">
+          <span class="eyebrow stagger d1"><span class="dot"></span>AI platforma pro tvůj byznys</span>
+          <h1 class="stagger d2">Jde ti hlava kolem z&nbsp;toho, jak <span class="grad-text">začít s&nbsp;AI</span>?</h1>
+          <p class="hero-sub stagger d3">skiwidoo.ai tě provede. Krok za krokem, tvým tempem.</p>
+          <p class="hero-desc stagger d4">Kurzy, nástroje a AI agenti. Spusť co potřebuješ, kdy potřebuješ.</p>
+          <div class="hero-cta-row stagger d5">
+            <a class="btn btn-grad btn-hero shimmer" href="#zaver"><span class="glint" aria-hidden="true"></span>Najdi si AI use-case zdarma na Panelu expertů</a>
+          </div>
+          <p class="hero-note mono stagger d5">zdarma &middot; bez karty &middot; první use-case do 5 minut</p>
+        </div>
+
+        <div class="scene-wrap">
+          <div class="scene" id="scene">
+
+            <div class="deco" aria-hidden="true">
+              <div class="plx" data-depth="0.06"><div class="core-glow"></div></div>
+              <div class="plx plx-far" data-depth="0.16"><div class="ring ring-2"><span class="orb"></span></div></div>
+              <div class="plx" data-depth="0.22"><div class="ring ring-1"><span class="orb"></span></div></div>
+            </div>
+
+            <div class="term-wrap">
+              <div class="term glass" role="region" aria-label="Ukázka konverzace panelu expertů">
+                <span class="term-hairline" aria-hidden="true"></span>
+                <span class="spec" aria-hidden="true"></span>
+                <p class="sr-only">Ukázková konverzace panelu expertů. Uživatel popíše, že ztrácí 2 hodiny denně ručním přepisováním docházek do excelu. Provozní expert navrhne 3 konkrétní use-casy: auto-import z docházkového systému, AI agenta pro kontrolu chyb a schválení a přímý export do mzdového SW. Odhadovaná úspora je zhruba 8 hodin měsíčně, implementace do 1 týdne.</p>
+                <div class="term-bar" aria-hidden="true">
+                  <span class="tdot tdot-r"></span><span class="tdot tdot-y"></span><span class="tdot tdot-g"></span>
+                  <span class="term-title">Panel expertů &middot; skiwidoo.ai</span>
+                </div>
+                <div class="chat" id="chatBody">
+                  <div class="msg msg-user">
+                    <span class="msg-av msg-av-user" aria-hidden="true"><span>T</span></span>
+                    <div class="msg-body">
+                      <span class="msg-name">Ty<span class="msg-time mono">09:41</span></span>
+                      <div class="bubble">Ztrácím 2 hodiny denně na ruční přepisování docházek do excelu...</div>
+                    </div>
+                  </div>
+                  <div class="msg msg-ai">
+                    <span class="msg-av" aria-hidden="true"><span class="av-teal">P</span></span>
+                    <div class="msg-body">
+                      <span class="msg-name">Provozní expert<span class="msg-time mono">09:42</span></span>
+                      <div class="bubble"><span class="line">Identifikoval jsem 3 konkrétní use-casy:</span></div>
+                      <div class="bubble">
+                        <span class="line"><span class="num">1.</span> Auto-import z docházkového systému</span>
+                        <span class="line"><span class="num">2.</span> AI agent pro kontrolu chyb a schválení</span>
+                        <span class="line"><span class="num">3.</span> Přímý export do mzdového SW</span>
+                      </div>
+                      <div class="bubble"><span class="line">Odhadovaná úspora: <span class="hl">~8 h/měsíc</span>. Implementace: <span class="hl">1 týden</span>.</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="scanline" aria-hidden="true"></div>
+                <div class="term-input">
+                  <input type="text" placeholder="Napište, co vás trápí&hellip;" disabled aria-label="Pole pro zprávu, v ukázce neaktivní">
+                  <span class="send-hint" aria-hidden="true">&#10148;</span>
+                </div>
+                <div class="term-status">
+                  <span class="status-left"><span class="pulse" aria-hidden="true"></span>6 expertů online</span>
+                  <span class="status-right">režim: ukázka</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- STATISTIKY -->
+  <section class="section-pad" id="cisla">
+    <div class="container">
+      <div class="reveal">
+        <div class="stats-panel glass" role="list" aria-label="Zkušenosti v číslech">
+          <span class="spec" aria-hidden="true"></span>
+          <div class="stats-grid">
+            <div class="stat" role="listitem">
+              <div class="num"><span class="count" data-target="3">3</span><span class="plus">+</span></div>
+              <div class="label">let práce s AI</div>
+            </div>
+            <div class="stat" role="listitem">
+              <div class="num"><span class="count" data-target="5">5</span><span class="plus">+</span></div>
+              <div class="label">let partner v byznysu</div>
+            </div>
+            <div class="stat" role="listitem">
+              <div class="num"><span class="count" data-target="10">10</span><span class="plus">+</span></div>
+              <div class="label">let ve vedení týmů a projektů</div>
+            </div>
+            <div class="stat" role="listitem">
+              <div class="num"><span class="count" data-target="15">15</span><span class="plus">+</span></div>
+              <div class="label">let v návrhu produktů</div>
+            </div>
+            <div class="stat" role="listitem">
+              <div class="num"><span class="count" data-target="100">100</span><span class="plus">+</span></div>
+              <div class="label">proškolených lidí</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TŘI CESTY -->
+  <section class="section-pad" id="cesty">
+    <div class="container">
+      <div class="section-head reveal">
+        <h2>Co dnes <span class="grad-text">nabízíme</span></h2>
+      </div>
+      <div class="paths-grid">
+
+        <article class="path-card glass pc-pink reveal dl-1">
+          <span class="aura" aria-hidden="true"></span>
+          <span class="spec" aria-hidden="true"></span>
+          <span class="path-badge"><span class="pulse" aria-hidden="true"></span>LIVE</span>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </div>
+          <h3>AI poradní panel</h3>
+          <p>Popiš svůj problém a panel AI poradců ho rozebere z různých úhlů. Živé demo zdarma, bez registrace.</p>
+          <div class="path-pills">
+            <span class="path-pill">Živé demo</span>
+            <span class="path-pill">Use-casy</span>
+            <span class="path-pill">Bez registrace</span>
+          </div>
+          <div class="path-foot">
+            <a class="path-cta" href="https://demo.skiwidoo.ai" target="_blank" rel="noopener noreferrer">Vyzkoušet živé demo <span aria-hidden="true">&rarr;</span></a>
+          </div>
+        </article>
+
+        <article class="path-card glass pc-purple reveal dl-2">
+          <span class="aura" aria-hidden="true"></span>
+          <span class="spec" aria-hidden="true"></span>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#b06ef5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+          </div>
+          <h3>r2n</h3>
+          <p>Platforma, která sbírá a třídí znalosti z internetu, aby z nich AI poradci mohli čerpat.</p>
+          <div class="path-pills">
+            <span class="path-pill">Sběr dat</span>
+            <span class="path-pill">Znalostní báze</span>
+          </div>
+          <div class="path-foot">
+            <span class="path-cta-soon" aria-disabled="true">V přípravě</span>
+          </div>
+        </article>
+
+        <article class="path-card glass pc-teal reveal dl-3">
+          <span class="aura" aria-hidden="true"></span>
+          <span class="spec" aria-hidden="true"></span>
+          <div class="icon-tile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <h3>GPT-img</h3>
+          <p>Generování obrázků na míru přímo v platformě skiwidoo.ai.</p>
+          <div class="path-pills">
+            <span class="path-pill">Generování obrázků</span>
+            <span class="path-pill">AI vizuály</span>
+          </div>
+          <div class="path-foot">
+            <span class="path-cta-soon" aria-disabled="true">V přípravě</span>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ZÁVĚREČNÉ CTA -->
+  <section class="cta-final" id="zaver">
+    <div class="container">
+      <div class="reveal">
+        <div class="finale-panel glass">
+          <span class="halo" aria-hidden="true"></span>
+          <span class="spec" aria-hidden="true"></span>
+          <h2>Připraven <span class="grad-text">začít?</span></h2>
+          <a class="btn btn-grad btn-hero shimmer" href="#"><span class="glint" aria-hidden="true"></span>Spustit panel expertů</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <a class="brand" href="#">
+      <img src="./assets/skiwidoo-logo.png" alt="skiwidoo.ai logo">
+      <span>skiwidoo.ai</span>
+    </a>
+    <small>&copy; 2026 skiwidoo.ai</small>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var docEl = document.documentElement;
+  docEl.classList.add("js");
+
+  var reduceMotion = false;
+  try {
+    reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (e) { reduceMotion = false; }
+
+  var finePointer = true;
+  try {
+    finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  } catch (e) { finePointer = true; }
+
+  /* ---------- Spotlight + jemný 3D tilt scény (sdílený rAF, lerp), z D1 ---------- */
+  var spotlight = document.getElementById("spotlight");
+  var scene = document.getElementById("scene");
+
+  if (!reduceMotion && finePointer && (spotlight || scene)) {
+    var tx = window.innerWidth / 2;
+    var ty = window.innerHeight * 0.4;
+    var cx = tx, cy = ty;
+    var nx = 0, ny = 0;       /* normalizovaný cíl myši, -1..1 */
+    var rx = 0, ry = 0;       /* aktuální lerpovaná rotace */
+    var running = false;
+
+    var lerp = function (a, b, t) { return a + (b - a) * t; };
+
+    var loop = function () {
+      cx = lerp(cx, tx, 0.07);
+      cy = lerp(cy, ty, 0.07);
+      if (spotlight) {
+        spotlight.style.transform = "translate3d(" + cx.toFixed(1) + "px," + cy.toFixed(1) + "px,0)";
+      }
+      /* tilt je mírnější než v D1, v okně se čte text */
+      rx = lerp(rx, ny * -3.5, 0.06);
+      ry = lerp(ry, nx * 4.5, 0.06);
+      if (scene) {
+        scene.style.transform = "rotateX(" + rx.toFixed(2) + "deg) rotateY(" + ry.toFixed(2) + "deg)";
+      }
+      if (Math.abs(cx - tx) > 0.2 || Math.abs(cy - ty) > 0.2 ||
+          Math.abs(rx - ny * -3.5) > 0.05 || Math.abs(ry - nx * 4.5) > 0.05) {
+        requestAnimationFrame(loop);
+      } else {
+        running = false;
+      }
+    };
+
+    var kick = function () {
+      if (!running) {
+        running = true;
+        requestAnimationFrame(loop);
+      }
+    };
+
+    window.addEventListener("mousemove", function (e) {
+      tx = e.clientX;
+      ty = e.clientY;
+      nx = (e.clientX / window.innerWidth) * 2 - 1;
+      ny = (e.clientY / window.innerHeight) * 2 - 1;
+      kick();
+    }, { passive: true });
+
+    kick();
+  }
+
+  /* ---------- Scroll parallax: vrstvy hero se hýbou vlastní rychlostí, z D1 ---------- */
+  var plxEls = Array.prototype.slice.call(document.querySelectorAll(".plx[data-depth]"));
+
+  if (!reduceMotion && plxEls.length) {
+    var plxData = plxEls.map(function (el) {
+      var d = parseFloat(el.getAttribute("data-depth"));
+      return { el: el, depth: isNaN(d) ? 0 : d };
+    });
+    var plxTicking = false;
+    var plxLast = -1;
+
+    var applyPlx = function () {
+      plxTicking = false;
+      /* za ~1.25 viewportu je hero pryč, hodnoty tam zmrazíme */
+      var limit = window.innerHeight * 1.25;
+      var y = Math.min(window.pageYOffset || 0, limit);
+      if (y === plxLast) { return; }
+      plxLast = y;
+      plxData.forEach(function (item) {
+        item.el.style.transform = "translate3d(0," + (-y * item.depth).toFixed(1) + "px,0)";
+      });
+    };
+
+    window.addEventListener("scroll", function () {
+      if (!plxTicking) {
+        plxTicking = true;
+        requestAnimationFrame(applyPlx);
+      }
+    }, { passive: true });
+
+    applyPlx();
+  }
+
+  /* ---------- Magnetická CTA (max 8 px tah, CSS spring ji vrací), z D1 ---------- */
+  if (!reduceMotion && finePointer) {
+    var magnets = Array.prototype.slice.call(document.querySelectorAll(".btn-grad"));
+    var MAX_PULL = 8;
+
+    magnets.forEach(function (btn) {
+      btn.addEventListener("mousemove", function (e) {
+        var r = btn.getBoundingClientRect();
+        if (!r.width || !r.height) { return; }
+        var dx = e.clientX - (r.left + r.width / 2);
+        var dy = e.clientY - (r.top + r.height / 2);
+        var mx = Math.max(-MAX_PULL, Math.min(MAX_PULL, dx * 0.2));
+        var my = Math.max(-MAX_PULL, Math.min(MAX_PULL, dy * 0.35));
+        btn.style.setProperty("--mx", mx.toFixed(1) + "px");
+        btn.style.setProperty("--my", my.toFixed(1) + "px");
+      }, { passive: true });
+
+      btn.addEventListener("mouseleave", function () {
+        btn.style.setProperty("--mx", "0px");
+        btn.style.setProperty("--my", "0px");
+      });
+    });
+  }
+
+  /* ---------- Dust field: canvas, 3 hloubkové vrstvy, drift + parallax myši, z D1 ---------- */
+  (function () {
+    var canvas = document.getElementById("dust");
+    if (!canvas) { return; }
+    if (reduceMotion || !canvas.getContext) {
+      canvas.style.display = "none";
+      return;
+    }
+    var ctx = null;
+    try { ctx = canvas.getContext("2d"); } catch (e) { ctx = null; }
+    if (!ctx) { canvas.style.display = "none"; return; }
+
+    var DPR = Math.min(window.devicePixelRatio || 1, 2);
+    var W = 0, H = 0;
+    var particles = [];
+    var mxN = 0, myN = 0;   /* cíl myši, -0.5..0.5 */
+    var pxL = 0, pyL = 0;   /* lerpovaný parallax offset */
+    var rafId = null;
+    var running = false;
+
+    /* hloubkové vrstvy, od daleké k blízké: velikost / rychlost / opacity / dosah (px) */
+    var LAYERS = [
+      { share: 0.5,  minR: 0.5, maxR: 1.1, speed: 0.05, alpha: 0.28, reach: 8  },
+      { share: 0.32, minR: 1.0, maxR: 1.8, speed: 0.1,  alpha: 0.42, reach: 18 },
+      { share: 0.18, minR: 1.6, maxR: 2.7, speed: 0.18, alpha: 0.6,  reach: 32 }
+    ];
+    /* převážně neutrální prach s občasnou brandovou tečkou */
+    var TINTS = ["255, 255, 255", "255, 255, 255", "255, 255, 255", "244, 114, 182", "45, 212, 191"];
+
+    var build = function () {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      particles = [];
+      var total = W < 900 ? 60 : 120;
+      LAYERS.forEach(function (layer, li) {
+        var n = Math.round(total * layer.share);
+        for (var i = 0; i < n; i++) {
+          var ang = Math.random() * Math.PI * 2;
+          var sp = layer.speed * (0.5 + Math.random() * 0.9);
+          particles.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: layer.minR + Math.random() * (layer.maxR - layer.minR),
+            vx: Math.cos(ang) * sp,
+            vy: Math.sin(ang) * sp - layer.speed * 0.35, /* lehký tah vzhůru */
+            a: layer.alpha * (0.55 + Math.random() * 0.45),
+            li: li,
+            tint: TINTS[(Math.random() * TINTS.length) | 0]
+          });
+        }
+      });
+    };
+
+    var frame = function () {
+      rafId = null;
+      pxL += (mxN - pxL) * 0.04;
+      pyL += (myN - pyL) * 0.04;
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < particles.length; i++) {
+        var p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < -6) { p.x = W + 6; } else if (p.x > W + 6) { p.x = -6; }
+        if (p.y < -6) { p.y = H + 6; } else if (p.y > H + 6) { p.y = -6; }
+        var reach = LAYERS[p.li].reach;
+        ctx.globalAlpha = p.a;
+        ctx.fillStyle = "rgb(" + p.tint + ")";
+        ctx.beginPath();
+        ctx.arc(p.x + pxL * reach, p.y + pyL * reach, p.r, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (running) { rafId = requestAnimationFrame(frame); }
+    };
+
+    var start = function () {
+      if (!running) {
+        running = true;
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    var stop = function () {
+      running = false;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+
+    if (finePointer) {
+      window.addEventListener("mousemove", function (e) {
+        mxN = e.clientX / window.innerWidth - 0.5;
+        myN = e.clientY / window.innerHeight - 0.5;
+      }, { passive: true });
+    }
+
+    var resizeTimer = null;
+    window.addEventListener("resize", function () {
+      if (resizeTimer) { clearTimeout(resizeTimer); }
+      resizeTimer = setTimeout(build, 180);
+    }, { passive: true });
+
+    /* pauza, když je tab skrytý */
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) { stop(); } else { start(); }
+    });
+
+    try {
+      build();
+      start();
+    } catch (e) {
+      stop();
+      canvas.style.display = "none";
+    }
+  })();
+
+  /* ---------- Specular highlight na skle (z D3): JS jen krmí --mouse-x/--mouse-y ---------- */
+  try {
+    if (finePointer && !reduceMotion) {
+      docEl.classList.add("spec-on");
+      Array.prototype.slice.call(document.querySelectorAll(".glass")).forEach(function (panel) {
+        var sRaf = null, sx = 0, sy = 0;
+        var applySpec = function () {
+          sRaf = null;
+          panel.style.setProperty("--mouse-x", sx + "px");
+          panel.style.setProperty("--mouse-y", sy + "px");
+        };
+        panel.addEventListener("pointermove", function (ev) {
+          var rect = panel.getBoundingClientRect();
+          sx = ev.clientX - rect.left;
+          sy = ev.clientY - rect.top;
+          if (sRaf === null) { sRaf = requestAnimationFrame(applySpec); }
+        });
+      });
+    }
+  } catch (e) { /* specular je jen ozdoba */ }
+
+  /* ---------- Scroll reveal (s pojistkami, z D1) ---------- */
+  var reveals = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+
+  var showAll = function () {
+    reveals.forEach(function (el) { el.classList.add("in"); });
+  };
+
+  if (!("IntersectionObserver" in window) || reduceMotion) {
+    showAll();
+  } else {
+    try {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("in");
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
+      reveals.forEach(function (el) { io.observe(el); });
+    } catch (e) {
+      showAll();
+    }
+    /* pojistka: nic nesmí zůstat trvale skryté */
+    setTimeout(function () {
+      reveals.forEach(function (el) {
+        var rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight && rect.bottom > 0) {
+          el.classList.add("in");
+        }
+      });
+    }, 1600);
+    setTimeout(showAll, 5000);
+  }
+
+  /* ---------- Počítadla (výchozí stav už ukazuje plnou hodnotu), z D1 ---------- */
+  var counters = Array.prototype.slice.call(document.querySelectorAll(".count"));
+
+  var easeOutCubic = function (t) { return 1 - Math.pow(1 - t, 3); };
+
+  var animateCount = function (el, delay) {
+    var target = parseInt(el.getAttribute("data-target"), 10);
+    if (isNaN(target)) { return; }
+    var duration = 1400;
+    var startTime = null;
+    var step = function (ts) {
+      if (startTime === null) { startTime = ts; }
+      var p = Math.min((ts - startTime) / duration, 1);
+      el.textContent = Math.round(easeOutCubic(p) * target);
+      if (p < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = target;
+      }
+    };
+    setTimeout(function () {
+      try {
+        requestAnimationFrame(step);
+      } catch (e) {
+        el.textContent = target;
+      }
+    }, delay);
+  };
+
+  if (!reduceMotion && "IntersectionObserver" in window && counters.length) {
+    try {
+      var seen = false;
+      var cio = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && !seen) {
+            seen = true;
+            counters.forEach(function (el, i) {
+              el.textContent = "0";
+              animateCount(el, i * 120);
+            });
+            cio.disconnect();
+          }
+        });
+      }, { threshold: 0.35 });
+      cio.observe(counters[0].closest(".stats-grid") || counters[0]);
+    } catch (e) {
+      /* počítadla si nechají plné výchozí hodnoty */
+    }
+  }
+
+  /* ---------- Panel expertů: auto-typing smyčka konverzace (z D4, zjednodušeno) ---------- */
+  /* Jediný scénář (docházka), žádné přepínání. Statická konverzace v HTML je
+     zároveň fallback: při reduced-motion nebo chybě zůstává / vrací se. */
+  try {
+    var chatBody = document.getElementById("chatBody");
+    if (chatBody && !reduceMotion) {
+
+      var scn = {
+        userText: "Ztrácím 2 hodiny denně na ruční přepisování docházek do excelu...",
+        userTime: "09:41",
+        expert: { name: "Provozní expert", initial: "P", color: "av-teal" },
+        expertTime: "09:42",
+        replies: [
+          [[{ t: "Identifikoval jsem 3 konkrétní use-casy:" }]],
+          [
+            [{ t: "1.", c: "num" }, { t: " Auto-import z docházkového systému" }],
+            [{ t: "2.", c: "num" }, { t: " AI agent pro kontrolu chyb a schválení" }],
+            [{ t: "3.", c: "num" }, { t: " Přímý export do mzdového SW" }]
+          ],
+          [[{ t: "Odhadovaná úspora: " }, { t: "~8 h/měsíc", c: "hl" }, { t: ". Implementace: " }, { t: "1 týden", c: "hl" }, { t: "." }]]
+        ]
+      };
+
+      /* záloha statické konverzace pro obnovu při chybě */
+      var staticNodes = Array.prototype.slice.call(chatBody.childNodes).map(function (n) {
+        return n.cloneNode(true);
+      });
+
+      var clearBody = function () {
+        while (chatBody.firstChild) { chatBody.removeChild(chatBody.firstChild); }
+      };
+      var restoreStatic = function () {
+        chatBody.classList.remove("fading");
+        clearBody();
+        staticNodes.forEach(function (n) { chatBody.appendChild(n.cloneNode(true)); });
+        chatBody.removeAttribute("aria-hidden");
+      };
+
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+      var el = function (tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) { n.className = cls; }
+        if (text) { n.textContent = text; }
+        return n;
+      };
+
+      var scrollDown = function () { chatBody.scrollTop = chatBody.scrollHeight; };
+
+      var buildName = function (label, time) {
+        var name = el("span", "msg-name", label);
+        name.appendChild(el("span", "msg-time mono", time));
+        return name;
+      };
+
+      var buildAvatar = function (isUser, colorCls, initial) {
+        var av = el("span", isUser ? "msg-av msg-av-user" : "msg-av");
+        av.setAttribute("aria-hidden", "true");
+        av.appendChild(el("span", colorCls || "", initial));
+        return av;
+      };
+
+      var buildUserMsg = function () {
+        var msg = el("div", "msg msg-user");
+        msg.appendChild(buildAvatar(true, "", "T"));
+        var body = el("div", "msg-body");
+        body.appendChild(buildName("Ty", scn.userTime));
+        var bub = el("div", "bubble");
+        body.appendChild(bub);
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return bub;
+      };
+
+      var buildExpertMsg = function () {
+        var msg = el("div", "msg msg-ai");
+        msg.appendChild(buildAvatar(false, scn.expert.color, scn.expert.initial));
+        var body = el("div", "msg-body");
+        body.appendChild(buildName(scn.expert.name, scn.expertTime));
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return body;
+      };
+
+      /* pulzující indikátor „expert píše" */
+      var buildTyping = function () {
+        var msg = el("div", "msg msg-ai msg-typing");
+        msg.appendChild(buildAvatar(false, scn.expert.color, scn.expert.initial));
+        var body = el("div", "msg-body");
+        var bub = el("div", "bubble bubble-typing");
+        bub.appendChild(el("span", "", scn.expert.name + " píše"));
+        var dots = el("span", "dots");
+        for (var d = 0; d < 3; d++) {
+          var dot = document.createElement("i");
+          dot.textContent = ".";
+          dots.appendChild(dot);
+        }
+        bub.appendChild(dots);
+        body.appendChild(bub);
+        msg.appendChild(body);
+        chatBody.appendChild(msg);
+        scrollDown();
+        return msg;
+      };
+
+      /* psaní po znacích (zpráva uživatele) */
+      var typeChars = function (node, text, speed) {
+        return new Promise(function (resolve) {
+          var i = 0;
+          var step = function () {
+            if (i >= text.length) { resolve(); return; }
+            node.textContent += text.charAt(i);
+            i++;
+            scrollDown();
+            setTimeout(step, speed + Math.random() * speed * 0.8);
+          };
+          step();
+        });
+      };
+
+      /* streamování po kouskách (odpověď experta) */
+      var streamChunks = function (node, text, delay) {
+        var chunks = text.match(/\S+\s*/g) || [text];
+        return new Promise(function (resolve) {
+          var i = 0;
+          var step = function () {
+            if (i >= chunks.length) { resolve(); return; }
+            node.textContent += chunks[i];
+            i++;
+            scrollDown();
+            setTimeout(step, delay + Math.random() * delay * 0.6);
+          };
+          step();
+        });
+      };
+
+      /* jemný restart: fade out, vyčistit, fade in (jen opacity) */
+      var fadeReset = function () {
+        return new Promise(function (resolve) {
+          chatBody.classList.add("fading");
+          setTimeout(function () {
+            clearBody();
+            chatBody.classList.remove("fading");
+            setTimeout(resolve, 260);
+          }, 420);
+        });
+      };
+
+      var playScenario = async function () {
+        await sleep(650);
+
+        /* 1. uživatel píše svůj problém */
+        var userBub = buildUserMsg();
+        await typeChars(userBub, scn.userText, 26);
+        await sleep(480);
+
+        /* 2. expert píše (pulzující tečky) */
+        var typing = buildTyping();
+        await sleep(1700);
+        if (typing.parentNode) { typing.parentNode.removeChild(typing); }
+
+        /* 3. odpověď experta streamovaná po kouskách */
+        var body = buildExpertMsg();
+        for (var b = 0; b < scn.replies.length; b++) {
+          var bub = el("div", "bubble");
+          body.appendChild(bub);
+          var lines = scn.replies[b];
+          for (var l = 0; l < lines.length; l++) {
+            var ln = el("span", "line");
+            bub.appendChild(ln);
+            var parts = lines[l];
+            for (var p = 0; p < parts.length; p++) {
+              var seg = el("span", parts[p].c || "");
+              ln.appendChild(seg);
+              await streamChunks(seg, parts[p].t, 55);
+            }
+          }
+          await sleep(300);
+        }
+
+        /* 4. pauza na přečtení, pak smyčka */
+        await sleep(5200);
+      };
+
+      var runLoop = async function () {
+        for (;;) {
+          if (chatBody.childElementCount) { await fadeReset(); }
+          await playScenario();
+        }
+      };
+
+      chatBody.setAttribute("aria-hidden", "true"); /* čtečky mají sr-only shrnutí */
+      runLoop().catch(function () {
+        /* při jakékoli chybě vrať statickou konverzaci */
+        restoreStatic();
+      });
+    }
+  } catch (e) {
+    /* animace je jen ozdoba, statická konverzace v HTML zůstává */
+  }
+})();
+</script>
+
+</body>
+</html>
